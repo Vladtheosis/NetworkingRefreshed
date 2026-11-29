@@ -15,7 +15,7 @@ namespace RevivalSync
     {
         public const string PluginGuid = "com.Revival.revivalsync";
         public const string PluginName = "RevivalSync";
-        public const string PluginVersion = "1.7.0";
+        public const string PluginVersion = "1.8.0";
 
         internal static ManualLogSource Log;
 
@@ -174,8 +174,10 @@ namespace RevivalSync
                 "Changes apply from the next level.");
             InstantWeapons = Config.Bind("1. Main", "Instant Weapons (experimental)", false,
                 "Guns and melee weapons follow your hand instantly: the game's own aiming, " +
-                "turning and swinging runs on your side for the weapon you hold. Shots and hits " +
-                "are still decided by the host. OFF = weapons use the game's normal sync " +
+                "turning and swinging runs on your side for the weapon you hold. With a host " +
+                "that also has RevivalSync (1.8+, Host Assist on), pistol, shotgun and tranq gun " +
+                "shots fire the moment you press and hit what you aimed at; the host still checks " +
+                "every shot and applies the damage. OFF = weapons use the game's normal sync " +
                 "(always correct, but with the usual delay in your hand). Needs Instant Items " +
                 "on. Changes apply from the next level.");
             DisableTimeout = Config.Bind("1. Main", "No Timeout Kicks", true,
@@ -296,7 +298,7 @@ namespace RevivalSync
                 typeof(Patches.WeaponAuthorityPatch),
                 typeof(Patches.MeleeScrollSwingPatch),
                 typeof(Patches.MeleeScrollSwingReceivePatch),
-                typeof(Patches.GunRecoilPatch),
+                typeof(Patches.GunShotPatch),
                 typeof(Patches.ToggleClaimLogPatch),
                 typeof(Patches.UpgradeCreditLogPatch),
             };

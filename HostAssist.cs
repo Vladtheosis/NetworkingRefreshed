@@ -45,9 +45,13 @@ namespace RevivalSync
         // Value of the player property. 1 = 1.5.x (opt-in, items steered or not depending on
         // the build); 2 = 1.6.0: on by default, weapons streamed, scripted objects not;
         // 3 = 1.6.1: the host follows a release until the object rests (was 0.6s);
-        // 4 = 1.7.0: time-stamped stream, buffered replay, exact final pose.
-        // A client only streams to a host on its own protocol or newer.
-        private const int Protocol = 4;
+        // 4 = 1.7.0: time-stamped stream, buffered replay, exact final pose;
+        // 5 = 1.8.0: also takes shooter-side gun shots (GunShots, event 189).
+        // A client streams to a host speaking at least StreamProtocol, and fires its own shots
+        // only with a host speaking ShotProtocol.
+        private const int Protocol = 5;
+        private const int StreamProtocol = 4;
+        private const int ShotProtocol = 5;
 
         private static int ProtocolOf(Player p)
         {
@@ -160,9 +164,19 @@ namespace RevivalSync
         private static bool hooked;
         private static float nextPropCheck;
         private static bool hostSupports;
+        private static bool hostShots;
         private static bool announcedHost, announcedClient;
 
         private static bool On => Plugin.HostAssistEnabled != null && Plugin.HostAssistEnabled.Value;
+
+        /// <summary>Client: the host will take our own gun shots (GunShots).</summary>
+        internal static bool ShotsActive => On && hostShots;
+
+        /// <summary>Host: we follow clients and take their shots.</summary>
+        internal static bool HostServes => On && PhotonNetwork.IsMasterClient;
+
+        /// <summary>Is this player (actor number) grabbing the object on our side?</summary>
+        internal static bool ActorHolds(PhysGrabObject pgo, int actor) => pgo != null && GrabberOf(pgo, actor) != null;
 
         /// <summary>Per frame, once Photon is up: hook the event, advertise, read the host's flag.</summary>
         internal static void FrameUpdate()
@@ -176,6 +190,7 @@ namespace RevivalSync
             if (Time.unscaledTime < nextPropCheck) return;
             nextPropCheck = Time.unscaledTime + 2f;
             hostSupports = false;
+            hostShots = false;
             if (!PhotonNetwork.InRoom) return;
             // Advertise what we speak — and 0 when switched off, so nobody keeps treating a
             // host that turned it off as one that follows them.
@@ -187,7 +202,8 @@ namespace RevivalSync
             }
             if (!On) return;
             Player host = PhotonNetwork.MasterClient;
-            hostSupports = host != null && !host.IsLocal && ProtocolOf(host) >= Protocol;
+            hostSupports = host != null && !host.IsLocal && ProtocolOf(host) >= StreamProtocol;
+            hostShots = hostSupports && ProtocolOf(host) >= ShotProtocol;
             if (hostSupports && !announcedClient)
             {
                 announcedClient = true;
@@ -219,6 +235,12 @@ namespace RevivalSync
 
         private static void OnEvent(EventData ev)
         {
+            if (ev.Code == GunShots.EventCode)
+            {
+                try { GunShots.OnShotEvent(ev); }
+                catch (Exception ex) { if (Plugin.VerboseLogging.Value) Plugin.Log.LogWarning($"[shot] bad event: {ex.Message}"); }
+                return;
+            }
             if (ev.Code != EventCode || !On || !PhotonNetwork.IsMasterClient) return;
             try
             {

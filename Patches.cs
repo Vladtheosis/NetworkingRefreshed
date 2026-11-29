@@ -618,19 +618,73 @@ namespace RevivalSync.Patches
         }
     }
 
-    /// <summary>Recoil for the gun in our hand. The host kicks its copy when a shot fires;
-    /// ours stayed dead still. Same impulse, same moment the shot arrives.</summary>
-    [HarmonyPatch(typeof(ItemGun), "ShootRPC")]
-    internal static class GunRecoilPatch
+    /// <summary>
+    /// Gun shots (see GunShots): the shot message, its bullets and a dry fire, on both sides.
+    /// Recoil for the gun in our hand lives here too (it was GunRecoilPatch up to 1.7.0): the
+    /// host kicks its copy when a shot fires, ours stayed dead still otherwise.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class GunShotPatch
     {
-        private static void Postfix(ItemGun __instance, PhotonMessageInfo _info)
+        [HarmonyPatch(typeof(ItemToggle), "ToggleItem")]
+        [HarmonyPrefix]
+        private static void Toggle(ItemToggle __instance, int player)
         {
-            if (!SimManager.Ready || !GameManager.Multiplayer() || PhotonNetwork.IsMasterClient) return;
-            if (_info.Sender == null || !_info.Sender.IsMasterClient) return; // the game rejected it too
+            if (SimManager.Ready) GunShots.OnLocalToggle(__instance, player);
+        }
+
+        [HarmonyPatch(typeof(ItemGun), "ShootRPC")]
+        [HarmonyPrefix]
+        private static bool Shoot(ItemGun __instance, PhotonMessageInfo _info)
+        {
+            if (!SimManager.Ready || !GameManager.Multiplayer()) return true;
+            if (PhotonNetwork.IsMasterClient)
+            {
+                GunShots.HostShootBegin(__instance);
+                return true;
+            }
+            if (_info.Sender == null || !_info.Sender.IsMasterClient) return true; // the game rejects it itself
+            // the host's copy of a shot we already fired on our side: played once is enough
+            if (GunShots.ConsumeShootEcho(__instance)) return false;
             Rigidbody rb = SimManager.HeldWeaponBody(__instance);
             Transform muzzle = __instance.gunMuzzle;
-            if (rb == null || rb.isKinematic || muzzle == null) return;
-            rb.AddForceAtPosition(-muzzle.forward * __instance.gunRecoilForce, muzzle.position, ForceMode.Impulse);
+            if (rb != null && !rb.isKinematic && muzzle != null)
+            {
+                rb.AddForceAtPosition(-muzzle.forward * __instance.gunRecoilForce, muzzle.position, ForceMode.Impulse);
+            }
+            return true;
+        }
+
+        [HarmonyPatch(typeof(ItemGun), "ShootRPC")]
+        [HarmonyFinalizer]
+        private static void ShootDone()
+        {
+            GunShots.HostShootEnd();
+        }
+
+        [HarmonyPatch(typeof(ItemGun), "ShootBullet")]
+        [HarmonyPrefix]
+        private static void Bullet(ItemGun __instance, ref Vector3 _endPosition, ref bool _hit, ref bool _surfaceHit)
+        {
+            GunShots.HostBullet(__instance, ref _endPosition, ref _hit, ref _surfaceHit);
+        }
+
+        [HarmonyPatch(typeof(ItemGun), "ShootBulletRPC")]
+        [HarmonyPrefix]
+        private static bool BulletRpc(ItemGun __instance, PhotonMessageInfo _info)
+        {
+            if (!SimManager.Ready || !GameManager.Multiplayer() || PhotonNetwork.IsMasterClient) return true;
+            if (_info.Sender == null || !_info.Sender.IsMasterClient) return true;
+            return !GunShots.ConsumeBulletEcho(__instance);
+        }
+
+        [HarmonyPatch(typeof(ItemGun), "DryFireRPC")]
+        [HarmonyPrefix]
+        private static void DryFire(ItemGun __instance, PhotonMessageInfo _info)
+        {
+            if (!SimManager.Ready || !GameManager.Multiplayer() || PhotonNetwork.IsMasterClient) return;
+            if (_info.Sender == null || !_info.Sender.IsMasterClient) return;
+            GunShots.OnHostDryFire(__instance);
         }
     }
 

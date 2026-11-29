@@ -1316,3 +1316,43 @@ Small "cm from the replay" figures = the replay tracked the throw. Large ones = 
 KNOWN TRADE: the host copy now trails the holder by transit + cushion; the cushion (~40-80ms
 at a steady 25Hz) is new compared to 1.6 - smoother and exact, slightly later for third
 players. The holder never sees the host copy while holding, so it costs them nothing.
+
+## 1.8.0 - shooter-side gun shots (GunShots.cs); game build of 2026-11-23
+
+NOT PLAYED (neither is 1.7.0). GAME UPDATE: Assembly-CSharp.dll is dated 2026-11-23 and
+PhotonUnityNetworking.dll 2026-11-18 (the 1.6.x sessions ran the Nov 5 build). Static check
+done: all 77 reflected/patched members exist (SteamManager.SendSteamAuthTicket is still gone,
+as expected - the Self_Hosted_Photon compat replaces it). Behaviour NOT re-diffed: first log
+on this build must show "Patches: N ok, 0 failed" and NO "TransformViewSerializePatch: no
+rigidbody writes found" warning.
+Idea from NetworkSync 0.4.3 (ideas only). GAME FLOW (Nov 23): E press -> ItemToggle.ToggleItem
+-> ToggleItemRPC to All; host's ItemGun.Update -> StateIdle -> ShootLogic sees the toggle
+change -> Shoot() -> ShootRPC to All + StateSet(Reloading); ShootRPC's host half raycasts N
+bullets from the HOST's gunMuzzle (spread) and calls ShootBullet -> ShootBulletRPC to All
+(bullet line + HurtCollider placed at the hit point; enemy/object damage master-only).
+SHOOTER (prefix ItemToggle.ToggleItem, player == local avatar view id): only for a simulated
+weapon in our hand (Instant Weapons), HostAssist.For(st), host protocol >= 5, gun.hasOneShot,
+no ItemGunRevolver, stateCurrent == Idle, battery bars > 0, own cooldown (shootCooldown +
+0.1). Raycasts N bullets from OUR muzzle with the game's spread maths and mask; a hit on an
+object with a PhotonView (not the gun) is also sent in that view's local frame. Sends event
+189 RELIABLE to the master {int[] {viewId, n, (flags, anchorView) x n}, float[] {origin,
+fwd, (end, local) x n}} - ahead of the game's ToggleItemRPC on the same reliable channel.
+Then plays the shot by calling the game's ShootRPC + ShootBulletRPC locally with a
+PhotonMessageInfo whose sender is the master (passes MasterOnlyRPC; the host-only halves
+return on IsMasterClientOrSingleplayer). Pred{shootLeft=1, bulletsLeft=n} makes the client
+skip the host's ShootRPC echo and then n ShootBulletRPC echoes (expire 1.5s); a host
+DryFireRPC clears it (our shot was shown but did not happen - rare: battery/1-in-10000).
+HOST (GunShotPatch on ShootRPC prefix/finalizer + ShootBullet prefix): result is used only
+if <1s old, the sender holds the gun on the host (HostAssist.ActorHolds), the toggle's
+playerTogglePhotonID belongs to the sender, n <= numberOfBullets, muzzle within 4m of the
+host's copy, every hit within range + 1m and within spread/2 + 3 deg of the sent forward.
+Then each ShootBullet gets the shooter's point; an anchored point is moved onto the host's
+copy of that object if that shifts it <= 3m. Refused -> host raycast as vanilla (logged).
+RECOIL moved into GunShotPatch (GunRecoilPatch removed - it was a postfix and would have
+kicked a second time on a skipped echo, since postfixes run even when a prefix skips).
+PROTOCOL 5: HostAssist streams to hosts >= 4 (1.7 hosts still get the stream) and fires own
+shots only with hosts >= 5. Event 189 is dispatched from HostAssist.OnEvent.
+VERBOSE LINES: client "[shot] X: fired on our side (n bullets), sent to the host"; host
+"[shot] hosting: n bullet(s) placed where the shooter (actor N) aimed" or "... refused
+(why) - using our own raycast". A refusal with "muzzle too far" means Host Assist is not
+keeping the host's gun near the shooter's (check the 1.7.0 follow lines).

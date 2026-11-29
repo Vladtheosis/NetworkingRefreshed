@@ -228,6 +228,12 @@ namespace RevivalSync
             return st.localGrab || Time.time - st.releasedAt < 0.1f ? st.rb : null;
         }
 
+        /// <summary>Our simulation state for an object, or null if we do not simulate it.</summary>
+        internal static SimState StateOf(PhysGrabObject pgo)
+        {
+            return pgo != null && states.TryGetValue(pgo, out SimState st) ? st : null;
+        }
+
         internal static bool IsLocalGrab(PhysGrabObject pgo)
         {
             return pgo != null && states.TryGetValue(pgo, out SimState st) && st.localGrab;

@@ -2,6 +2,20 @@
 
 **Source code / report bugs / help develop:** https://github.com/Vladtheosis/RevivalSync
 
+# 1.8.0 — instant gun shots
+
+- **Guns fire the moment you press, and hit what you aimed at** (needs Instant Weapons on,
+  and a host with RevivalSync 1.8 and Host Assist). Before, a shot went to the host first
+  and was fired from where the host thought your gun was pointing a moment ago. Now your
+  game fires it from your own gun and shows it straight away; the host checks the shot
+  (that you hold the gun, that it is where you are, that the hits are in range) and applies
+  the damage. A hit on a moving enemy lands on the host's copy of that enemy, not on the
+  empty spot where you saw it.
+- Pistol, shotgun and tranq gun. The revolver and the laser gun work as before.
+- Host Assist keeps working between 1.8 and 1.7 players; only the instant shots need 1.8 on
+  both sides.
+- Checked against the November 23 game update.
+
 # 1.7.0 — Host Assist rebuilt
 
 - **The host now replays exactly what you did with an object** instead of chasing it. What
