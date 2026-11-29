@@ -43,6 +43,8 @@ namespace RevivalSync
             public float assistTail;        // Host Assist: time left to keep streaming after letting go
             public float assistTailAge;     // (how long this release has been followed, for the log)
             public int assistStill;         // (physics ticks our released copy has been at rest)
+            public float awaitHostUntil;    // final pose sent: no sync until the host has landed on it (or this time)
+            public float finalSentAt;       // (when it was sent)
             public bool hostDriven;         // Host Assist: scripted object, the host must keep driving it
             public string hostDrivenWhy;    // (the script that makes it so, for the log)
             public bool droneExempt;        // magnet drone drives this object: vanilla sync until released
@@ -524,6 +526,7 @@ namespace RevivalSync
             TrajEnd(st, "grabbed again"); // logs a flight that was still being tracked
             st.traj?.Reset(); // a new hold starts a new path
             st.assistTail = 0f;
+            st.awaitHostUntil = 0f;
             // a drone-driven object stays on vanilla sync even in our hand; the grab is
             // remembered so we take over the moment the drone lets go or is switched off
             if (st.droneExempt) return;
@@ -577,8 +580,9 @@ namespace RevivalSync
             TrajBeginFlight(st);
             // Host Assist: tell the host we let go (the throw is already applied), then keep
             // streaming for a moment so its copy glides onto ours instead of jumping
-            HostAssist.ClientSend(st, true);
+            HostAssist.ClientSend(st, HostAssist.Released, forceReliable: true);
             st.assistTail = HostAssist.For(st) && !st.isHinge ? HostAssist.Tail : 0f;
+            st.awaitHostUntil = 0f;
             st.assistTailAge = 0f;
             st.assistStill = 0;
             // let go of something a drone is driving (an active drone): it was never ours,
@@ -898,6 +902,7 @@ namespace RevivalSync
             st.postThrowRamp = 0f;
             st.noSnapTimer = 0f;
             st.assistTail = 0f;
+            st.awaitHostUntil = 0f;
             st.desyncTimer = 0f;
             st.farTimer = 0f;
             st.wasRiding = false;
@@ -927,7 +932,7 @@ namespace RevivalSync
 
             TrajRecordHeld(st);
             // Host Assist: stream what we hold at the game's own 25Hz (every other tick)
-            if ((tickCounter & 1) == 0) HostAssist.ClientSend(st, false);
+            if ((tickCounter & 1) == 0) HostAssist.ClientSend(st, HostAssist.Held);
 
             if (st.cart != null)
             {
@@ -1184,13 +1189,29 @@ namespace RevivalSync
 
             if (ended == null)
             {
-                if ((tickCounter & 1) == 0) HostAssist.ClientSend(st, false);
+                if ((tickCounter & 1) == 0) HostAssist.ClientSend(st, HostAssist.Released);
                 // the grace below ("pure local physics") lasts exactly as long as the tail
                 if (st.postThrowTimer < 0.1f) st.postThrowTimer = 0.1f;
                 return;
             }
 
             st.assistTail = 0f;
+            if (ended == "at rest" || ended == "time limit")
+            {
+                // 1.7.0: our copy is where it ended up — the host lands its copy exactly here
+                // once its replay gets to this moment. Until the host's packets show that, any
+                // sync would pull ours toward a copy that is still on its way.
+                HostAssist.ClientSend(st, (byte)(HostAssist.Final | (st.rb.IsSleeping() ? HostAssist.Sleeping : 0)));
+                st.finalSentAt = Time.unscaledTime;
+                st.awaitHostUntil = Time.unscaledTime + Mathf.Clamp(PhotonNetwork.GetPing() / 1000f + 0.6f, 0.6f, 1.5f);
+                if (st.postThrowTimer < 0.1f) st.postThrowTimer = 0.1f;
+            }
+            else
+            {
+                // in a cart, picked up by someone else, taken by the game: the host's own
+                // physics is the right owner from here
+                HostAssist.ClientSend(st, HostAssist.Abort);
+            }
             if (Plugin.VerboseLogging.Value && st.hasHostState)
             {
                 // what the host had when we stopped — it keeps closing in for a moment after
@@ -1199,6 +1220,30 @@ namespace RevivalSync
                     $"host copy {Vector3.Distance(st.rb.position, st.hostPos):F2}m / " +
                     $"{Quaternion.Angle(st.rb.rotation, st.hostRot):F0} deg away, packet {Time.unscaledTime - st.lastPacketTime:F2}s old");
             }
+        }
+
+        /// <summary>After our final pose: keep our copy in pure local physics until a host packet
+        /// shows its copy has landed on ours (then the two agree and the object can sleep), or
+        /// until the time runs out (then the ordinary glide reconciles whatever is left).</summary>
+        private static void TickAwaitHostLanding(SimState st)
+        {
+            float now = Time.unscaledTime;
+            bool landed = st.hasHostState && st.lastPacketTime > st.finalSentAt
+                && (st.hostPos - st.rb.position).sqrMagnitude < 0.0025f
+                && Quaternion.Angle(st.hostRot, st.rb.rotation) < 4f;
+            if (landed || now > st.awaitHostUntil || HeldByAnotherPlayer(st) || st.ridingTick == tickCounter)
+            {
+                if (Plugin.VerboseLogging.Value)
+                {
+                    Plugin.Log.LogInfo(landed
+                        ? $"[assist] {st.pgo.name}: the host landed on our final pose after {now - st.finalSentAt:F2}s"
+                        : $"[assist] {st.pgo.name}: no host landing after {now - st.finalSentAt:F2}s — host copy " +
+                          $"{Vector3.Distance(st.rb.position, st.hostPos):F2}m away, syncing normally");
+                }
+                st.awaitHostUntil = 0f;
+                return;
+            }
+            if (st.postThrowTimer < 0.1f) st.postThrowTimer = 0.1f;
         }
 
         private static bool HeldByAnotherPlayer(SimState st)
@@ -1219,6 +1264,7 @@ namespace RevivalSync
             if (!pgoIsActive(st.pgo)) return;
 
             if (st.assistTail > 0f) TickAssistTail(st);
+            if (st.awaitHostUntil > 0f) TickAwaitHostLanding(st);
 
             // CART CARGO — the original NetworkingReworked's model (credit: readthisifbad).
             // While the cart is in use, cargo gets NO sync of any kind: it simply rides in

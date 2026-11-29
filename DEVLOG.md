@@ -1271,3 +1271,48 @@ ReleaseTorqueLogic, host Throw vs our LocalThrow). Big numbers = the host is not
 (check gap > MaxGap 4m, stream freshness, the host's own log).
 Instant Weapons: default stays off; the user's cfg set back to false at their request. To
 test this fix on weapons it has to be switched on again.
+
+## 1.7.0 - Host Assist rework: time-stamped stream, buffered replay, exact final pose
+
+NOT PLAYED. Built after studying CVSwag NetworkSync 0.4.3 (decompiled 2026-11-29; IDEAS ONLY,
+no code taken - it has no license). Their model: the holder OWNS the object, streams to
+everyone, followers (host included) replay it KINEMATICALLY from a jitter buffer, and at
+rest the owner sends its exact final pose which the host snaps to. That is why their drops
+never "glitch". Their cost: impacts/breaks must be reported by the client (ImpactForward),
+because Unity raises no collision events between a kinematic body and static geometry.
+OUR VERSION keeps the host body DYNAMIC and drives it along the replay with velocity, so
+host collisions, impacts, value loss and breaking need no new code.
+WIRE: event 188 (187 = 1.5/1.6, now ignored by the host), protocol 4. Payload object[]
+{viewId:int, PhotonNetwork.ServerTimestamp:int, pos, rot, vel, angVel, flags:byte}.
+Flags: Held 0 / Released 1 / Final 2 (+Sleeping 4) / Abort 8. Held + Released stream
+unreliable at 25Hz (every other tick); the release moment, Final and Abort reliable.
+HOST (HostAssist.Follow1): per object a 32-sample buffer kept in time order. Replay time =
+serverNow - transit - cushion; transit = lowest (arrival - stamp) creeping up 1%/sample,
+jitter EMA of |transit - floor|, interval EMA of stamp gaps, cushion = clamp(interval +
+2*jitter, 30, 150)ms. State at replay time + one physics tick: cubic Hermite between the
+two samples around it (velocities as tangents, falls back to straight lerp if the curve
+bulges past the chord + 0.2m), slerp rotation; past the newest sample extrapolate <= 0.1s.
+Drive: velocity = replayVel + gap * 20 (minus gravity * dt when useGravity, since the step
+adds it), angular the same way, both clamped 30. Gates as before: holder must be grabbing
+on the host (or Released and nobody else grabbing, <= Tail + 1s), gap < 4m, not kinematic,
+stream fresh (< 0.35s; entry forgotten after 1.5s). Grab forces of the holder disabled
+while following. FINAL: when the replay reaches the final sample's time (or 1s after it
+arrived) Land() writes position/rotation/velocities exactly (and Sleep if flagged), unless
+someone else holds it, it is kinematic, or it is > 4m away. Abort = drop the entry.
+CLIENT: TickAssistTail ends "at rest"/"time limit" -> Final; cart landing / someone else
+grabbed / host kinematic -> Abort (in a cart the host's own cart may not be where ours is;
+host physics is the right owner). After Final, TickAwaitHostLanding keeps pure local
+physics (postThrowTimer >= 0.1) until a host packet newer than the final is within 5cm /
+4 deg of our copy, or ping + 0.6s (0.6-1.5s) has passed, or someone grabs it / it lands in
+a cart. awaitHostUntil reset in StartLocalGrab and ClearTransientSync.
+VERBOSE LINES TO CHECK in the next two-machine session:
+  host:   "[assist] hosting: following X (actor N) Tms transit + Cms cushion"
+          "[assist] hosting: X landed on the holder's final pose (Ncm / D deg from the replay)"
+  client: "[assist] X: release followed for Ts (at rest) - host copy ..."
+          "[assist] X: the host landed on our final pose after Ts"  (good)
+          "[assist] X: no host landing after Ts - host copy Dm away" (bad: find out why)
+Small "cm from the replay" figures = the replay tracked the throw. Large ones = it did not
+(MaxGap, stale stream, host contacts) - and the landing hid it, so read those numbers.
+KNOWN TRADE: the host copy now trails the holder by transit + cushion; the cushion (~40-80ms
+at a steady 25Hz) is new compared to 1.6 - smoother and exact, slightly later for third
+players. The holder never sees the host copy while holding, so it costs them nothing.

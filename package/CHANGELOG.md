@@ -2,6 +2,21 @@
 
 **Source code / report bugs / help develop:** https://github.com/Vladtheosis/RevivalSync
 
+# 1.7.0 — Host Assist rebuilt
+
+- **The host now replays exactly what you did with an object** instead of chasing it. What
+  you hold is sent with timing information, and the host plays your movement back a
+  fraction of a second behind, smoothly, along the same path. Everyone else sees your cart
+  or item move the way it really moved, without the host's copy overshooting or bouncing
+  its own way.
+- **Things you drop or throw land in exactly the same spot and angle for everyone.** Your
+  game keeps sending until the object has come to rest, then sends where it ended up, and
+  the host puts its copy exactly there. Nothing on your screen has to slide or turn into
+  place afterwards.
+- Impacts, value loss and breaking still happen on the host exactly as before.
+- **Both players need 1.7.0 for Host Assist.** With an older version on either side,
+  Host Assist simply stays off.
+
 # 1.6.1 — Host Assist follows a drop until it lands
 
 - **Dropped and thrown things no longer shift after they land (Host Assist).** The host
