@@ -39,8 +39,8 @@ function Add-RoundRect($path, $x, $y, $w, $h, $r) {
 }
 
 # ---------------- the sync ring: two arcs, each ending in an arrowhead ----------------
-$R = 330.0          # ring radius
-$W = 58.0           # stroke width
+$R = 292.0          # ring radius (ring + arrowheads + glow stay well inside the edges)
+$W = 56.0           # stroke width
 $sweep = 124.0
 $arcs = @(@(-66.0, $sweep), @(114.0, $sweep))   # GDI degrees (clockwise from +x, y down)
 
@@ -51,9 +51,14 @@ function Add-Ring($g, $alpha, $widthAdd, $solid) {
         if ($solid) {
             # warm at the arrow end, deep red at the tail
             $t0 = ($start) * [Math]::PI / 180; $t1 = ($start + $sw) * [Math]::PI / 180
-            $p0 = New-PointF ($C + $R * [Math]::Cos($t0)) ($C + $R * [Math]::Sin($t0))
-            $p1 = New-PointF ($C + $R * [Math]::Cos($t1)) ($C + $R * [Math]::Sin($t1))
-            $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush($p0, $p1, (New-Color 255 150 14 24), (New-Color 255 255 84 52))
+            $x0 = $C + $R * [Math]::Cos($t0); $y0 = $C + $R * [Math]::Sin($t0)
+            $x1 = $C + $R * [Math]::Cos($t1); $y1 = $C + $R * [Math]::Sin($t1)
+            # stretch the gradient past both ends: GDI+ repeats a gradient outside its two
+            # points, which put bright bands on the round tail and the arrowhead
+            $dx = $x1 - $x0; $dy = $y1 - $y0
+            $p0 = New-PointF ($x0 - $dx * 0.35) ($y0 - $dy * 0.35)
+            $p1 = New-PointF ($x1 + $dx * 0.35) ($y1 + $dy * 0.35)
+            $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush($p0, $p1, (New-Color 255 130 10 20), (New-Color 255 255 92 58))
             $pen = New-Object System.Drawing.Pen($brush, [float]($W + $widthAdd))
         } else {
             $pen = New-Object System.Drawing.Pen((New-Color $alpha 255 40 30), [float]($W + $widthAdd))
@@ -82,24 +87,17 @@ function Add-Ring($g, $alpha, $widthAdd, $solid) {
     }
 }
 
-# ---------------- robot head ----------------
-$hw = 392.0; $hh = 318.0
-$hx = $C - $hw / 2; $hy = $C - $hh / 2 + 12
+# ---------------- robot head: one rounded shape, two eyes ----------------
+$hw = 330.0; $hh = 236.0
+$hx = $C - $hw / 2; $hy = $C - $hh / 2
 function Get-HeadPath {
     $p = New-Object System.Drawing.Drawing2D.GraphicsPath
-    Add-RoundRect $p $hx $hy $hw $hh 120
+    Add-RoundRect $p $hx $hy $hw $hh 100
     return $p
 }
-$vw = 296.0; $vh = 158.0
-$vx = $C - $vw / 2; $vy = $hy + 78
-function Get-VisorPath {
-    $p = New-Object System.Drawing.Drawing2D.GraphicsPath
-    Add-RoundRect $p $vx $vy $vw $vh 70
-    return $p
-}
-$eyeY = $vy + $vh / 2
-$eyeDX = 66.0
-$eyeW = 50.0; $eyeH = 98.0
+$eyeY = $C
+$eyeDX = 64.0
+$eyeW = 52.0; $eyeH = 104.0
 
 # ================= compose =================
 $canvas = New-Canvas; $img = $canvas[0]; $g = $canvas[1]
@@ -137,54 +135,13 @@ $g.DrawImage($tight, (New-Object System.Drawing.Rectangle(0, 0, $S, $S)), 0, 0, 
 
 # the ring itself
 Add-Ring $g 255 0 $true
-# thin bright core line along each arc for a lit-tube look
-foreach ($a in $arcs) {
-    $core = New-Object System.Drawing.Pen((New-Color 70 255 200 160), 6)
-    $core.StartCap = [System.Drawing.Drawing2D.LineCap]::Round; $core.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $rect = New-Object System.Drawing.RectangleF([float]($C - $R + 10), [float]($C - $R + 10), [float](2 * $R - 20), [float](2 * $R - 20))
-    $g.DrawArc($core, $rect, [float]($a[0] + 8), [float]($a[1] - 26))
-    $core.Dispose()
-}
 
-# head: drop shadow, gunmetal body, top highlight, red rim from the ring
-$shadow = New-Object System.Drawing.Drawing2D.GraphicsPath
-Add-RoundRect $shadow ($hx + 6) ($hy + 22) $hw $hh 120
-$sb = New-Object System.Drawing.SolidBrush((New-Color 150 0 0 0))
-$g.FillPath($sb, $shadow)
+# head: a plain dark rounded plate with a thin red edge
 $head = Get-HeadPath
-$hb = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-PointF 0 $hy), (New-PointF 0 ($hy + $hh)), (New-Color 255 74 74 84), (New-Color 255 22 21 27))
+$hb = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-PointF 0 ($hy - 2)), (New-PointF 0 ($hy + $hh + 2)), (New-Color 255 30 28 35), (New-Color 255 12 11 15))
 $g.FillPath($hb, $head)
-$hl = New-Object System.Drawing.Drawing2D.GraphicsPath
-Add-RoundRect $hl ($hx + 34) ($hy + 16) ($hw - 68) 70 35
-$hlb = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-PointF 0 ($hy + 16)), (New-PointF 0 ($hy + 86)), (New-Color 70 255 255 255), (New-Color 0 255 255 255))
-$g.FillPath($hlb, $hl)
-$rim = New-Object System.Drawing.Pen((New-Color 200 255 70 50), 7)
+$rim = New-Object System.Drawing.Pen((New-Color 170 255 60 44), 6)
 $g.DrawPath($rim, $head)
-$edge = New-Object System.Drawing.Pen((New-Color 255 12 11 15), 3)
-$g.DrawPath($edge, $head)
-# side "ear" bolts
-foreach ($sx in @(-1, 1)) {
-    $bx = $C + $sx * ($hw / 2 + 4) - 26
-    $bolt = New-Object System.Drawing.Drawing2D.GraphicsPath
-    Add-RoundRect $bolt $bx ($hy + 104) 52 92 22
-    $boltB = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-PointF 0 ($hy + 104)), (New-PointF 0 ($hy + 196)), (New-Color 255 60 60 70), (New-Color 255 18 17 22))
-    $g.FillPath($boltB, $bolt)
-    $g.DrawPath($edge, $bolt)
-    $led = New-Object System.Drawing.SolidBrush((New-Color 255 255 70 50))
-    $g.FillEllipse($led, [float]($bx + 18), [float]($hy + 140), 16, 16)
-    $led.Dispose(); $boltB.Dispose(); $bolt.Dispose()
-}
-
-# visor: near-black glass with a soft red inner glow and a glass reflection
-$visor = Get-VisorPath
-$vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-PointF 0 $vy), (New-PointF 0 ($vy + $vh)), (New-Color 255 6 5 8), (New-Color 255 28 6 10))
-$g.FillPath($vb, $visor)
-$vEdge = New-Object System.Drawing.Pen((New-Color 255 4 4 6), 8)
-$g.DrawPath($vEdge, $visor)
-$refl = New-Object System.Drawing.Drawing2D.GraphicsPath
-Add-RoundRect $refl ($vx + 26) ($vy + 14) ($vw * 0.55) 22 11
-$rb = New-Object System.Drawing.SolidBrush((New-Color 40 255 255 255))
-$g.FillPath($rb, $refl)
 
 # eyes: tall pills, white-hot core, orange body
 foreach ($sx in @(-1, 1)) {
