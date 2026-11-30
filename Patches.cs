@@ -410,9 +410,28 @@ namespace RevivalSync.Patches
     [HarmonyPatch(typeof(PhysGrabCart), "CartSteer")]
     internal static class HostAssistCartPatch
     {
+        private static void Prefix(PhysGrabCart __instance)
+        {
+            if (SimManager.Ready) HostAssist.BeforeCartSteer(__instance);
+        }
+
         private static void Postfix(PhysGrabCart __instance)
         {
             if (SimManager.Ready) HostAssist.AfterCartSteer(__instance);
+        }
+    }
+
+    /// <summary>
+    /// Host Assist, host side (1.8.1): follow a streamed object right after the game's impact
+    /// detector has scored the last physics step, then tell it the velocity we set — so our
+    /// own corrections never count as impacts, only real collisions do.
+    /// </summary>
+    [HarmonyPatch(typeof(PhysGrabObjectImpactDetector), "FixedUpdate")]
+    internal static class HostAssistImpactPatch
+    {
+        private static void Postfix(PhysGrabObjectImpactDetector __instance)
+        {
+            if (SimManager.Ready) HostAssist.AfterImpactDetector(__instance);
         }
     }
 

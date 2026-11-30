@@ -1442,3 +1442,36 @@ mapping is by name. Description: dropped "CartSpeedSync auto-disabled" (README k
   Remaining items (drones, orbs, mines, staffs, leaf blower, tracker, walkie, ladder, health
   pack, revive item, valuable box) orient/push themselves - streaming them would need the
   Instant Weapons approach (run the game's pose code for the held item locally).
+
+### 1.8.1 playtest #2 (2026-11-30 22:36, both on 1.8.1)
+- DISAPPEARING DOORS, solved: [hinge] "Wizard Door Double (1) broke on the host" at 18:38:46
+  while the CLIENT pushed a Host-Assisted cart through it (door "opened locally ahead of the
+  host" 1s earlier). The host drives the cart by SETTING velocity every tick = infinite-mass
+  ram into the host's still-closed door -> joint break. Broken doors (isBrokenHinge) are
+  destroyed by the game on their next breaking impact: the human grenade (18:41:52) and the
+  thrown indestructible drone (18:42:03) were those impacts -> "[gone] Wizard Door Double".
+  "Twice then stops" = only two doors were broken. [gone]'s stack only shows Update <
+  DestroyPhysGrabObject (the "dead" flag path), not who set dead - fine, solved anyway.
+  FIX: Follow1 "blocked" mode - if the physics step changed our commanded velocity by >1 m/s,
+  for 0.15s the velocity may only change 0.5 m/s per tick (grab-like force). Carts read the
+  post-step velocity captured in a CartSteer PREFIX (CartSteer overwrites it before
+  AfterCartSteer); carts are followed once per tick (doneAt).
+- CARRIED VALUABLES STILL BROKE (Wizard Bug, Unicorn Horn destroyed while followed): two causes.
+  (1) PlayerPhysPusher: the host spawns a separate host-only rigidbody per remote player that
+  runs with them and shoves objects; NOT under PlayerAvatar, so 1.8.1's IgnoreCollision missed
+  it. Now included (playerAvatar.playerPhysPusher colliders), re-applied every tick because its
+  collider object is toggled inactive when the player stands still. (2) ImpactDetector.
+  FixedUpdate scores |delta v| / dt between ITS ticks (threshold 1 => 0.02 m/s per tick) and
+  turns it into break force whenever the object touches anything. Our per-tick velocity SET
+  is a delta v. FIX: follow from a POSTFIX of PhysGrabObjectImpactDetector.FixedUpdate
+  (HostAssistImpactPatch -> AfterImpactDetector) and then write the commanded post-step
+  velocity into previousVelocity/previousAngularVelocity (scaled 1/dt, as the game stores
+  them) and previousVelocityRaw. Next tick the detector sees only what the physics step did
+  (a real collision). HostTick skips detector-owned entries unless the detector stopped
+  ticking. Land() does the same for its snap.
+- GRENADES were not streamed: reason "(ItemLight)" - the grenade glow. ItemLight added.
+- DRONES: ItemDrone<Kind>.Update (master-only) makes an ACTIVATED drone weightless + drag, so a
+  switched-on drone out of our hand must be the host's. droneOnly = toggleState && (!localGrab
+  || BeamDeployed || Attached); on the transition the client sends a reliable Abort if it was
+  streaming. Drone scripts added to plainItemTypes (they push the TARGET, not themselves), so
+  off/held drones are streamed.

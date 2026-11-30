@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ExitGames.Client.Photon;
+using HarmonyLib;
 using Photon.Pun;
 using Photon.Realtime;
 using UnityEngine;
@@ -102,7 +103,88 @@ namespace RevivalSync
             public float finalArrived;
             public bool announced;
             // collisions switched off between the object and its holder's body (host side)
-            public Collider[] objCols, bodyCols;
+            public Collider[] objCols, bodyCols, pusherCols;
+            // impact bookkeeping (see AfterImpactDetector)
+            public PhysGrabObjectImpactDetector det;
+            public bool isCart;
+            public float doneAt = -1f;         // Time.fixedTime of the last follow tick
+            public bool hasCmd;                // that tick set the velocities below
+            public Vector3 intendedVel, intendedAng;
+            public float blockedUntil;         // unscaledTime: push gently until then
+            public Vector3 postStepVel;        // carts: velocity before CartSteer rewrote it
+            public float postStepAt = -1f;
+        }
+
+        // "blocked": the physics step changed our commanded velocity by more than this (m/s)
+        private const float BlockedDv = 1f;
+        // while blocked, the most the velocity may change per physics tick (m/s; 25 m/s² at 50 Hz)
+        private const float BlockedPush = 0.5f;
+        // how long one detection keeps the gentle push on (s) — otherwise it would alternate
+        // with full-speed ticks against the same obstacle
+        private const float BlockedHold = 0.15f;
+
+        // ---- host: our own velocity writes are not impacts ----
+        // PhysGrabObjectImpactDetector.FixedUpdate scores the change of the body's velocity
+        // since ITS previous tick, scaled by 1/dt: anything above ~0.02 m/s per tick is an
+        // "impact", and its size becomes break force the moment the object touches anything.
+        // Following writes a fresh velocity every tick, so a carried valuable brushing the
+        // floor or a player was being "hit" by our own corrections (1.8.1 playtest: valuables
+        // breaking in hand, a dropped unicorn horn breaking). Fix: run the follow right AFTER
+        // the detector (its postfix) and then tell it the velocity we commanded, so on the
+        // next tick it measures only what the physics step did to it — a real collision.
+        private static AccessTools.FieldRef<PhysGrabObjectImpactDetector, Vector3> detPrevVel, detPrevAng, detPrevRaw;
+        private static bool detFieldsTried;
+
+        private static bool DetFields()
+        {
+            if (!detFieldsTried)
+            {
+                detFieldsTried = true;
+                try
+                {
+                    detPrevVel = AccessTools.FieldRefAccess<PhysGrabObjectImpactDetector, Vector3>("previousVelocity");
+                    detPrevAng = AccessTools.FieldRefAccess<PhysGrabObjectImpactDetector, Vector3>("previousAngularVelocity");
+                    detPrevRaw = AccessTools.FieldRefAccess<PhysGrabObjectImpactDetector, Vector3>("previousVelocityRaw");
+                }
+                catch (Exception ex)
+                {
+                    detPrevVel = null;
+                    Plugin.Log.LogWarning($"[assist] impact detector fields not found ({ex.Message}) — followed objects keep vanilla impact scoring");
+                }
+            }
+            return detPrevVel != null;
+        }
+
+        private static void TellDetector(Entry e)
+        {
+            if (!e.hasCmd || e.det == null || !DetFields()) return;
+            float dt = Time.fixedDeltaTime;
+            detPrevVel(e.det) = e.intendedVel / dt;
+            detPrevAng(e.det) = e.intendedAng / dt;
+            detPrevRaw(e.det) = e.intendedVel;
+        }
+
+        /// <summary>Host: postfix of every impact detector's FixedUpdate. Follows that object
+        /// now (after the detector has scored the last physics step) instead of in HostTick.</summary>
+        internal static void AfterImpactDetector(PhysGrabObjectImpactDetector det)
+        {
+            if (entries.Count == 0 || det == null || !On || !PhotonNetwork.IsMasterClient) return;
+            foreach (KeyValuePair<int, Entry> kv in entries)
+            {
+                Entry e = kv.Value;
+                if (e.det != det || e.isCart) continue;
+                if (e.doneAt != Time.fixedTime)
+                {
+                    e.doneAt = Time.fixedTime;
+                    if (!Follow1(e))
+                    {
+                        RemoveEntry(kv.Key);
+                        return; // the dictionary changed: stop iterating
+                    }
+                }
+                TellDetector(e);
+                return;
+            }
         }
 
         // ---- host: the holder's own body ----
@@ -113,26 +195,51 @@ namespace RevivalSync
         // "running with it damages it — it goes through me even though I see it in front").
         // On the holder's own screen the object never touches them, so neither should it here.
 
+        // 1.8.1 playtest #2: the host ALSO gives every remote player a PlayerPhysPusher — a
+        // separate, host-only rigidbody that runs along with them and shoves physics objects
+        // aside. It is not under the PlayerAvatar, so the first version of this missed it and
+        // carried valuables kept getting bumped. Its collider object is switched off whenever
+        // the player stands still, which can reset an ignore pair, so the pusher pairs are
+        // re-applied every follow tick.
         private static void IgnoreHolder(Entry e, PhysGrabber grabber)
         {
-            if (e.objCols != null || grabber == null || grabber.playerAvatar == null) return;
-            e.objCols = e.pgo.GetComponentsInChildren<Collider>(true);
-            e.bodyCols = grabber.playerAvatar.GetComponentsInChildren<Collider>(true);
-            SetIgnore(e, true);
+            if (grabber == null || grabber.playerAvatar == null) return;
+            if (e.objCols == null)
+            {
+                e.objCols = Solid(e.pgo.GetComponentsInChildren<Collider>(true));
+                e.bodyCols = Solid(grabber.playerAvatar.GetComponentsInChildren<Collider>(true));
+                PlayerPhysPusher pusher = grabber.playerAvatar.playerPhysPusher;
+                e.pusherCols = pusher != null ? Solid(pusher.GetComponentsInChildren<Collider>(true)) : new Collider[0];
+                Pairs(e.objCols, e.bodyCols, true);
+            }
+            Pairs(e.objCols, e.pusherCols, true);
+        }
+
+        private static Collider[] Solid(Collider[] all)
+        {
+            var list = new List<Collider>();
+            foreach (Collider c in all) if (c != null && !c.isTrigger) list.Add(c);
+            return list.ToArray();
+        }
+
+        private static void Pairs(Collider[] a, Collider[] b, bool ignore)
+        {
+            if (a == null || b == null) return;
+            foreach (Collider x in a)
+            {
+                if (x == null) continue;
+                foreach (Collider y in b)
+                {
+                    if (y == null) continue;
+                    Physics.IgnoreCollision(x, y, ignore);
+                }
+            }
         }
 
         private static void SetIgnore(Entry e, bool ignore)
         {
-            if (e.objCols == null || e.bodyCols == null) return;
-            foreach (Collider a in e.objCols)
-            {
-                if (a == null || a.isTrigger) continue;
-                foreach (Collider b in e.bodyCols)
-                {
-                    if (b == null || b.isTrigger) continue;
-                    Physics.IgnoreCollision(a, b, ignore);
-                }
-            }
+            Pairs(e.objCols, e.bodyCols, ignore);
+            Pairs(e.objCols, e.pusherCols, ignore);
         }
 
         /// <summary>Every way an entry ends goes through here, so the holder's body always
@@ -143,6 +250,7 @@ namespace RevivalSync
             SetIgnore(e, false);
             e.objCols = null;
             e.bodyCols = null;
+            e.pusherCols = null;
         }
 
         private static void RemoveEntry(int viewId)
@@ -203,6 +311,14 @@ namespace RevivalSync
         {
             "ItemAttributes", "ItemEquippable", "ItemToggle", "ItemBattery",
             "ItemInfoUI", "ItemInfoExtraUI", "ItemDeactivatedUntilLevel",
+            "ItemLight", // the glow grenades carry (1.8.1 log: "not streamed (ItemLight)"); no body writes
+            // drones: ItemDrone only moves itself in BeamDeployed/Attached, and the kind
+            // scripts only make it weightless once activated (and push the TARGET). Off or held,
+            // a drone is plain physics; switched on and out of our hand the client hands it
+            // to the host (SimManager drone exemption + Abort), so the stream never overlaps it.
+            "ItemDrone", "ItemDroneSounds", "ItemDroneTargetingCondition", "ItemDroneBattery",
+            "ItemDroneFeather", "ItemDroneHeal", "ItemDroneIndestructible", "ItemDroneTorque",
+            "ItemDroneZeroGravity",
             "ItemGrenade", "ItemGrenadeExplosive", "ItemGrenadeStun", "ItemGrenadeShockwave",
             "ItemGrenadeDuctTaped", "ItemGrenadeHuman",
         };
@@ -369,7 +485,11 @@ namespace RevivalSync
                     if (pgo == null || pgo.rb == null) return;
                     // a 1.5.3+ client never streams these; this covers an older one
                     bool isCart = pgo.GetComponent<PhysGrabCart>() != null;
-                    e = new Entry { pgo = pgo, actor = ev.Sender, hostDriven = HostDrivenReason(pgo, isCart) != null };
+                    e = new Entry
+                    {
+                        pgo = pgo, actor = ev.Sender, hostDriven = HostDrivenReason(pgo, isCart) != null,
+                        isCart = isCart, det = pgo.GetComponent<PhysGrabObjectImpactDetector>(),
+                    };
                     entries[viewId] = e;
                     if (!announcedHost)
                     {
@@ -544,9 +664,17 @@ namespace RevivalSync
                 return;
             }
             dead.Clear();
+            float now = Time.fixedTime;
             foreach (KeyValuePair<int, Entry> kv in entries)
             {
-                if (!Follow1(kv.Value)) dead.Add(kv.Key);
+                Entry e = kv.Value;
+                if (e.doneAt == now) continue; // already followed this tick (detector postfix / CartSteer)
+                // objects with a running impact detector are followed from its postfix
+                // (AfterImpactDetector); this loop only covers the rest, and takes over if
+                // the detector stopped ticking (disabled object)
+                if (!e.isCart && e.det != null && e.det.isActiveAndEnabled && now - e.doneAt <= Time.fixedDeltaTime * 1.5f) continue;
+                e.doneAt = now;
+                if (!Follow1(e)) dead.Add(kv.Key);
             }
             foreach (int id in dead) RemoveEntry(id);
         }
@@ -563,7 +691,24 @@ namespace RevivalSync
                 Entry e = kv.Value;
                 if (e.pgo != null && e.pgo.gameObject == cart.gameObject)
                 {
+                    e.doneAt = Time.fixedTime; // HostTick: not again this tick
                     if (!Follow1(e)) RemoveEntry(kv.Key); // finished here: not again in HostTick
+                    return;
+                }
+            }
+        }
+
+        /// <summary>Host, prefix of CartSteer: remember the velocity the physics step left on a
+        /// followed cart before the steering overwrites it (Follow1's blocked check).</summary>
+        internal static void BeforeCartSteer(PhysGrabCart cart)
+        {
+            if (entries.Count == 0 || cart == null || !On || !PhotonNetwork.IsMasterClient) return;
+            foreach (Entry e in entries.Values)
+            {
+                if (e.pgo != null && e.pgo.rb != null && e.pgo.gameObject == cart.gameObject)
+                {
+                    e.postStepVel = e.pgo.rb.velocity;
+                    e.postStepAt = Time.fixedTime;
                     return;
                 }
             }
@@ -573,6 +718,9 @@ namespace RevivalSync
         private static bool Follow1(Entry e)
         {
             float now = Time.unscaledTime;
+            bool hadCmd = e.hasCmd;
+            Vector3 lastIntended = e.intendedVel;
+            e.hasCmd = false;
             if (e.pgo == null || e.pgo.rb == null || e.hostDriven) return false;
             Rigidbody rb = e.pgo.rb;
 
@@ -617,9 +765,26 @@ namespace RevivalSync
                 IgnoreHolder(e, grabber);
             }
 
-            Vector3 v = vel + gap * Follow;
+            Vector3 v = Vector3.ClampMagnitude(vel + gap * Follow, MaxSpeed);
+
+            // Blocked on the host by something the holder's copy did not meet (a door that is
+            // already open on the holder's screen but still shut here): the last step took a
+            // real bite out of the velocity we set. Re-imposing the full velocity every tick
+            // makes the object an unstoppable ram — the 1.8.1 session's cart tore a door off
+            // its hinges, and the game then deletes a broken door on its next hard hit. While
+            // blocked, push like a grab does: a bounded change per tick.
+            // a cart's velocity has been rewritten by CartSteer by now: use what the physics
+            // step left, captured just before it (BeforeCartSteer)
+            Vector3 actual = e.isCart && e.postStepAt == Time.fixedTime ? e.postStepVel : rb.velocity;
+            if (hadCmd && (actual - lastIntended).magnitude > BlockedDv) e.blockedUntil = now + BlockedHold;
+            if (now < e.blockedUntil)
+            {
+                v = actual + Vector3.ClampMagnitude(v - actual, BlockedPush);
+            }
+
+            e.intendedVel = v; // what the body should have after the step (TellDetector)
             if (rb.useGravity) v -= Physics.gravity * Time.fixedDeltaTime; // the step adds it back
-            rb.velocity = Vector3.ClampMagnitude(v, MaxSpeed);
+            rb.velocity = v;
 
             (rot * Quaternion.Inverse(rb.rotation)).ToAngleAxis(out float angle, out Vector3 axis);
             if (angle > 180f) angle -= 360f;
@@ -629,6 +794,8 @@ namespace RevivalSync
                 turn = axis * (angle * Mathf.Deg2Rad * Follow);
             }
             rb.angularVelocity = Vector3.ClampMagnitude(angVel + turn, MaxSpeed);
+            e.intendedAng = rb.angularVelocity;
+            e.hasCmd = true;
 
             if (!e.announced && Plugin.VerboseLogging.Value)
             {
@@ -652,6 +819,11 @@ namespace RevivalSync
             rb.velocity = e.final.vel;
             rb.angularVelocity = e.final.angVel;
             if (e.finalSleeping) rb.Sleep();
+            // the snap itself is not an impact either
+            e.intendedVel = e.final.vel;
+            e.intendedAng = e.final.angVel;
+            e.hasCmd = true;
+            TellDetector(e);
             if (Plugin.VerboseLogging.Value)
             {
                 Plugin.Log.LogInfo($"[assist] hosting: {e.pgo.name} landed on the holder's final pose " +

@@ -302,6 +302,7 @@ namespace RevivalSync
                 typeof(Patches.ToggleClaimLogPatch),
                 typeof(Patches.UpgradeCreditLogPatch),
                 typeof(Patches.DestroyLogPatch),
+                typeof(Patches.HostAssistImpactPatch),
             };
             foreach (Type t in patchTypes)
             {

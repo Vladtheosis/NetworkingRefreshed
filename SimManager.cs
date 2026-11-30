@@ -853,8 +853,11 @@ namespace RevivalSync
                 // still searching, it does nothing but sit in the hand — handing it to vanilla
                 // sync right at the click yanked it back to the host's lagged copy ("turning
                 // on the drone stops it and teleports it back").
+                // Out of our hand a switched-on drone is the host's at once: ItemDrone<Kind>.Update
+                // makes it weightless with drag (master-only) the moment it is activated, so our
+                // copy would fall while the host's hovers (1.8.1 #2: "drones are still glitchy").
                 bool droneOnly = (st.droneSelf != null && st.droneToggle != null && st.droneToggle.toggleState
-                        && (st.droneSelf.currentState == ItemDrone.State.BeamDeployed || st.droneSelf.currentState == ItemDrone.State.Attached))
+                        && (!st.localGrab || st.droneSelf.currentState == ItemDrone.State.BeamDeployed || st.droneSelf.currentState == ItemDrone.State.Attached))
                     || (!st.localGrab && droneTargetMap.Count > 0 && droneTargetMap.ContainsKey(st.pgo));
                 if (droneOnly != st.droneExempt)
                 {
@@ -870,6 +873,9 @@ namespace RevivalSync
                     ClearTransientSync(st, droneOnly ? "a drone took it" : null);
                     if (droneOnly)
                     {
+                        // if Host Assist was following it, stop the host's replay now — it
+                        // would otherwise fight the drone code until the stream went stale
+                        if (HostAssist.For(st)) HostAssist.ClientSend(st, HostAssist.Abort, true);
                         // hand to vanilla WITHOUT unregistering (Restore() fully removes
                         // the state — that removal was the 969-cycle flap in one session)
                         SeedPtvFields(st);
