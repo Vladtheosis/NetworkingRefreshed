@@ -300,6 +300,15 @@ namespace RevivalSync
             "ValuableWizardCrystal", "ValuableDesertEnergyCrystalChunk",
         };
 
+        // trap valuables whose trap only animates a child mesh, plays sound or switches a hurt
+        // collider (1.8.3; read for body writes): the Arctic Fan (FanTrap), clown, grandfather
+        // clock, radio, TV, gramophone, monkey box. The traps that push themselves (animal
+        // crate, bottle, chomp book, frog, music box, propane tank, toy monkey) stay host-driven.
+        private static readonly HashSet<string> streamableTraps = new HashSet<string>
+        {
+            "FanTrap", "ClownTrap", "GrandfatherClockTrap", "TrapRadio", "TrapTV", "TrapGramophone", "MonkeyBox",
+        };
+
         // item scripts that leave the body alone while held or in flight (1.8.1 audit).
         // ItemGrenade only zeroes velocity / teleports in GrenadeReset and TickEndRPC (after
         // the blast); the Explosive/Human variants push what they SPAWN. ItemEquippable's
@@ -319,6 +328,11 @@ namespace RevivalSync
             "ItemDrone", "ItemDroneSounds", "ItemDroneTargetingCondition", "ItemDroneBattery",
             "ItemDroneFeather", "ItemDroneHeal", "ItemDroneIndestructible", "ItemDroneTorque",
             "ItemDroneZeroGravity",
+            // orbs (1.8.3): every orb effect acts on the objects AROUND it (all skip the orb
+            // itself); the orb is plain physics. What it affects is handed to the host while
+            // it acts on it (SimManager orb exemption), since only the host runs the effect.
+            "ItemOrb", "ItemOrbZeroGravity", "ItemOrbFeather", "ItemOrbMagnet", "ItemOrbTorque",
+            "ItemOrbIndestructible", "ItemOrbHeal", "ItemOrbBattery",
             "ItemGrenade", "ItemGrenadeExplosive", "ItemGrenadeStun", "ItemGrenadeShockwave",
             "ItemGrenadeDuctTaped", "ItemGrenadeHuman",
         };
@@ -369,8 +383,9 @@ namespace RevivalSync
             {
                 if (c == null) continue;
                 string n = c.GetType().Name;
-                if (c is Trap) return n;
+                if (c is Trap && !streamableTraps.Contains(n)) return n;
                 if (plainTypes.Contains(n)) continue;
+                if (streamableTraps.Contains(n)) continue;
                 if (selfMovingTypes.Contains(n)) return n;
                 if (n.Contains("Valuable") || n.StartsWith("Museum")) return n;
             }

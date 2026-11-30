@@ -165,6 +165,7 @@ namespace RevivalSync
                 cartGrabArea = AccessTools.FieldRefAccess<PhysGrabCart, PhysGrabObjectGrabArea>("physGrabObjectGrabArea");
                 avatarSprinting = AccessTools.FieldRefAccess<PlayerAvatar, bool>("isSprinting");
                 hingeBroken = AccessTools.FieldRefAccess<PhysGrabHinge, bool>("broken");
+                hingeDead = AccessTools.FieldRefAccess<PhysGrabHinge, bool>("dead");
                 pgoThrow = AccessTools.Method(typeof(PhysGrabObject), "Throw");
 
                 ptvNetPos = AccessTools.FieldRefAccess<PhotonTransformView, Vector3>("m_NetworkPosition");
@@ -729,8 +730,63 @@ namespace RevivalSync
             }
         }
 
+        // ---- orbs (1.8.3) ----
+        // ItemOrb works out what is in range on EVERY machine (OrbConstantLogic has no master
+        // gate) but only the host applies the effect (zero gravity, feather mass, magnet pull,
+        // torque). Our copy of a nearby object kept full gravity, fell while the host's
+        // floated, and the two fought ("nothing floats and it starts to glitch"). Anything a
+        // physics orb is acting on is the host's while that lasts — the drone-target rule.
+        internal static ItemOrb[] cachedOrbs;
+        private static AccessTools.FieldRef<ItemOrb, List<PhysGrabObject>> orbAffected;
+        private static bool orbAccessorTried;
+        private static readonly HashSet<PhysGrabObject> orbTargets = new HashSet<PhysGrabObject>();
+
+        internal static void RefreshOrbs()
+        {
+            if (!orbAccessorTried)
+            {
+                orbAccessorTried = true;
+                try { orbAffected = AccessTools.FieldRefAccess<ItemOrb, List<PhysGrabObject>>("objectAffected"); }
+                catch (Exception e)
+                {
+                    orbAffected = null;
+                    Plugin.Log.LogWarning($"Orb handoff disabled (game internals changed): {e.Message}");
+                }
+            }
+            if (orbAffected == null) { cachedOrbs = null; return; }
+            var list = new List<ItemOrb>();
+            foreach (ItemOrb o in UnityEngine.Object.FindObjectsByType<ItemOrb>(FindObjectsSortMode.None))
+            {
+                // only the kinds that change how an object moves
+                if (o != null && (o.GetComponent<ItemOrbZeroGravity>() != null || o.GetComponent<ItemOrbFeather>() != null
+                    || o.GetComponent<ItemOrbMagnet>() != null || o.GetComponent<ItemOrbTorque>() != null))
+                {
+                    list.Add(o);
+                }
+            }
+            cachedOrbs = list.ToArray();
+        }
+
+        private static void RebuildOrbTargets()
+        {
+            orbTargets.Clear();
+            if (orbAffected == null || cachedOrbs == null) return;
+            foreach (ItemOrb o in cachedOrbs)
+            {
+                if (o == null || !o.itemActive) continue;
+                List<PhysGrabObject> affected = orbAffected(o);
+                if (affected == null) continue;
+                PhysGrabObject self = o.GetComponent<PhysGrabObject>();
+                foreach (PhysGrabObject p in affected)
+                {
+                    if (p != null && p != self) orbTargets.Add(p);
+                }
+            }
+        }
+
         private static void RebuildDroneTargets()
         {
+            RebuildOrbTargets();
             droneTargetMap.Clear();
             if (droneMagnetActive == null || cachedDrones == null) return;
             foreach (ItemDrone d in cachedDrones)
@@ -858,7 +914,8 @@ namespace RevivalSync
                 // copy would fall while the host's hovers (1.8.1 #2: "drones are still glitchy").
                 bool droneOnly = (st.droneSelf != null && st.droneToggle != null && st.droneToggle.toggleState
                         && (!st.localGrab || st.droneSelf.currentState == ItemDrone.State.BeamDeployed || st.droneSelf.currentState == ItemDrone.State.Attached))
-                    || (!st.localGrab && droneTargetMap.Count > 0 && droneTargetMap.ContainsKey(st.pgo));
+                    || (!st.localGrab && droneTargetMap.Count > 0 && droneTargetMap.ContainsKey(st.pgo))
+                    || (!st.localGrab && orbTargets.Count > 0 && orbTargets.Contains(st.pgo));
                 if (droneOnly != st.droneExempt)
                 {
                     st.droneExempt = droneOnly;
@@ -883,8 +940,8 @@ namespace RevivalSync
                     if (Plugin.VerboseLogging.Value)
                     {
                         Plugin.Log.LogInfo(droneOnly
-                            ? $"[drone] {st.pgo.name}: drone-driven — host drives it until released"
-                            : $"[drone] {st.pgo.name}: released by the drone — simulated again");
+                            ? $"[drone] {st.pgo.name}: a drone or orb drives it — the host has it until released"
+                            : $"[drone] {st.pgo.name}: no drone or orb on it any more — simulated again");
                     }
                 }
                 if (st.droneExempt)
@@ -1565,11 +1622,17 @@ namespace RevivalSync
             }
         }
 
-        /// <summary>The host decided a hinge broke — mirror it by dropping our local joint.</summary>
+        private static AccessTools.FieldRef<PhysGrabHinge, bool> hingeDead;
+
+        /// <summary>The host decided a hinge broke — or (1.8.3) is destroying the door
+        /// (DestroyHingeRPC sets "dead": cart laser, explosions, some enemies) — mirror it by
+        /// dropping our local joint. Before, only "broken" was checked, so a door the laser
+        /// killed kept hanging on our own joint ("it's just there") until the host deleted it.</summary>
         private static void CheckHingeBroken(SimState st)
         {
             if (!st.isHinge || st.hinge == null) return;
-            if (!hingeBroken(st.hinge)) return;
+            bool dead = hingeDead != null && hingeDead(st.hinge);
+            if (!hingeBroken(st.hinge) && !dead) return;
             if (st.joint != null)
             {
                 UnityEngine.Object.Destroy(st.joint);
@@ -1578,7 +1641,7 @@ namespace RevivalSync
             st.isHinge = false; // free object from now on: normal shadowing rules apply
             if (Plugin.VerboseLogging.Value)
             {
-                Plugin.Log.LogInfo($"[hinge] {st.pgo.name} broke on the host — local joint dropped");
+                Plugin.Log.LogInfo($"[hinge] {st.pgo.name} {(dead ? "is being destroyed" : "broke")} on the host — local joint dropped");
             }
         }
 
@@ -1883,6 +1946,7 @@ namespace RevivalSync
                     }
                     SimManager.EnsureDroneAccessors();
                     SimManager.cachedDrones = UnityEngine.Object.FindObjectsByType<ItemDrone>(FindObjectsSortMode.None);
+                    SimManager.RefreshOrbs();
                 }
             }
 

@@ -2,6 +2,21 @@
 
 **Source code / report bugs / help develop:** https://github.com/Vladtheosis/RevivalSync
 
+# 1.8.3 — orbs, the Arctic Fan, laser-shot doors
+
+- **Orbs work again.** Zero gravity, feather, magnet and torque orbs make things float, get
+  lighter or get pulled only on the host, so your own copy of nearby loot kept falling and
+  fought the host's. Anything an active orb is acting on (and you are not holding) now
+  follows the host while the orb works on it, so you see it float.
+- **Thrown orbs land the same on every screen** (Host Assist), like grenades and drones.
+- **The Arctic Fan uses Host Assist**, and so do the clown, grandfather clock, radio, TV,
+  gramophone and monkey box: their trap only animates or makes noise, it never moves the
+  object itself. Traps that really jump or push themselves stay with the host.
+- **A door destroyed by the cart laser (or an explosion) no longer stays hanging** on your
+  screen until you touch it. Your copy lets go of its hinge as soon as the host starts
+  destroying the door.
+- Both sides need 1.8.3.
+
 # 1.8.2 — carrying, doors, grenades, drones
 
 - **Carried valuables no longer break on the host from Host Assist itself.** Two causes, both

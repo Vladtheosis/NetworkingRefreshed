@@ -1475,3 +1475,34 @@ mapping is by name. Description: dropped "CartSpeedSync auto-disabled" (README k
   || BeamDeployed || Attached); on the transition the client sends a reliable Abort if it was
   streaming. Drone scripts added to plainItemTypes (they push the TARGET, not themselves), so
   off/held drones are streamed.
+
+## 1.8.3 - playtest of 1.8.2 (2026-11-30 23:18): orbs, Arctic Fan, laser-killed doors
+Working now (user): running with loot no longer breaks it, thrown drones perfect, grenades
+fine, carts vs doors fine (a hard hit snaps the hinges = vanilla). Guns fine.
+- ORBS: "not streamed (ItemOrb)" and nearby loot "doesn't float, glitches". ItemOrb.
+  OrbConstantLogic fills objectAffected on EVERY machine; ItemOrbZeroGravity/Feather/Magnet/
+  Torque apply Override* to those objects master-only, and PhysGrabObject.Update runs the
+  override timers (useGravity, drag, mass) master-only too. So our local copy of a nearby
+  object kept gravity and fought the host's floating one. FIX: orbTargets (rebuilt each tick
+  from cachedOrbs refreshed in the 5s sweep, physics kinds only, orb itself excluded) join the
+  drone exemption: !localGrab && orbTargets.Contains -> host drives it (vanilla sync) while
+  affected. Orb scripts never write their own body (all loops skip physGrabObject == item), so
+  ItemOrb* joined plainItemTypes: the orb itself is streamed.
+- ARCTIC FAN: "not streamed (FanTrap)". Trap subclasses were all host-driven. Scanned every
+  Trap for body writes: FanTrap, ClownTrap, GrandfatherClockTrap (rb field unused), TrapRadio,
+  TrapTV, TrapGramophone, MonkeyBox only animate a child mesh / sound / hurt collider ->
+  streamableTraps. AnimalCrate, Bottle, ChompBook, Frog, MusicBox, PropaneTank, ToyMonkey push
+  themselves -> still host-driven.
+- LASER-SHOT DOOR "just there, disappears when touched": the cart laser's HurtCollider calls
+  DestroyHinge (DestroyHingeRPC -> PhysGrabHinge.dead on all) - no joint break, so our
+  CheckHingeBroken (only "broken") never dropped our kept local joint. Now "dead" counts too.
+  (The host deletes a dead object only once nobody grabs it: PhysGrabObject.Update
+  dead && playerGrabbing.Count == 0.) Not confirmed in a log - no client line for it.
+- CART CANNON / LASER lag behind the instant cart: NOT fixed. They are vanilla on purpose
+  (CanSimulate: ItemCartCannonMain - master-only GreatCorrector holds them up). Offsetting the
+  turret with our cart is fragile: PhotonTransformView.Update on a non-kinematic client body
+  smooths FROM rb.position, so a per-frame offset would feed back. Options for the author:
+  (a) cart goes vanilla while a turret rides in it (what NetworkSync does), (b) carry the
+  turret rigidly with our cart locally (loses its aiming visuals). Pending decision.
+- Two RevivalSync folders in the profile (r2modman import + manual deploy); same DLL. Deploy
+  now writes every Revival-RevivalSync* folder; user asked to remove the old entry.
