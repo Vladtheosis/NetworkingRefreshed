@@ -162,7 +162,7 @@ script's name says `Valuable`/`Museum` or it is a `Trap`.
   (TurnXYZ hold pose), WizardTimeGlass (drag/torque), CauldronBox (grab release), CubeBall,
   StarWand, MusicInstrument, ShootingCowboy, DesertGolfcart, ArcticSnowBike (forces),
   CubeOfKnowledge, DesertExplosiveTower (grab point), ScreamDoll, Phone, MuseumPropMoneyHead
-  (jolts), plus the "unsure" list below. Each was confirmed to write to its own body.
+  (jolts). Each was confirmed to write to its own body.
 - Self-moving objects without "Valuable" in the name (were streamed by mistake until 1.8.1):
   Larva, MineCart, RockSlideRock, CosmeticWorldObject, BotPhysicsController, MuseumMegaSemiBot.
 
@@ -170,12 +170,15 @@ script's name says `Valuable`/`Museum` or it is a `Trap`.
 (`ItemCartCannonMain`), upgrade orbs (`ItemUpgrade`), rubber duck, the Cleanup Crew's head,
 enemies, players' tumble bodies, and weapons with `Instant Weapons` off.
 
-**Unsure, left host-driven pending a decision:** FireExtinguisher, Flamethrower and Jackhammer
-(no body writes, but they spray / run hurt colliders while held), SnakeInACan (pops a hurt
-collider), BirdCage (host breaks it on its own), ZeroGravCrystal and LovePotion (affect nearby
-players), DesertEnergyCrystalChunk (break-time charge cloud), DesertExplosiveTowerDynamite (fuse
-RPC), Scale (weighs what sits on it, host-side) and WizardCrystal (effect when destroyed).
-None of these writes to its own body; streaming them is probably fine but untested.
+**Streamed after review with the author (all spawn as loot):** FireExtinguisher, Flamethrower
+and Jackhammer (spray / run hurt colliders while held), SnakeInACan (pops a hurt collider),
+BirdCage (host breaks it on its own), ZeroGravCrystal and LovePotion (affect nearby players),
+DesertExplosiveTowerDynamite (fuse RPC), Scale (weighs what sits on it, host-side) and
+WizardCrystal (effect when destroyed). None writes to its own body; the host keeps running
+their effects on its copy, which follows the holder. Untested in a lobby.
+
+**Still host-driven, unconfirmed:** DesertEnergyCrystalChunk (break-time charge cloud, no body
+writes) — not on the author's list.
 
 ---
 

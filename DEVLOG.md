@@ -1425,3 +1425,10 @@ Full item/valuable audit -> docs/PHYSICS-COVERAGE.md "Full audit". Code changes 
   "Museum" (MuseumMegaSemiBot).
 LIMIT: prefabs were not read (no UnityPy/AssetRipper on this PC), so script-to-valuable
 mapping is by name. Description: dropped "CartSpeedSync auto-disabled" (README keeps it).
+- Author confirmed the "unsure" list spawns as ordinary loot -> plainTypes += FireExtinguisher,
+  Flamethrower, Jackhammer, SnakeInACan, DesertBirdCage, DesertZeroGravCrystal, LovePotion,
+  DesertExplosiveTowerDynamite, Scale, WizardCrystal. Their effects (hurt colliders, sprays,
+  player affects, break effects) are host-run on the host's copy, which Host Assist keeps at
+  the holder's position - arguably MORE correct than the lagged vanilla copy. Watch the next
+  log for any of them misbehaving while held (flamethrower/extinguisher spray direction).
+  DesertEnergyCrystalChunk stays host-driven (not on the author's list).

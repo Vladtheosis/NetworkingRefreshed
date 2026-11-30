@@ -183,6 +183,13 @@ namespace RevivalSync
             "EnemyValuable", "SurplusValuable", "PowerCrystalValuable", "ValuableCamera",
             "ValuableTeethBot", "ValuableDesertSnowGlobe", "ValuableEyeOfOrpigox",
             "CrystalBallValuable", "MusicalValuableLogic", "ValuableSpiderPotion",
+            // spawned loot that sprays, hurts, weighs or affects nearby players while held
+            // or when broken — none writes to its own body; the host keeps running those
+            // effects on its copy, which now sits where the holder has it (user OK, 1.8.1)
+            "FireExtinguisherValuable", "FlamethrowerValuable", "JackhammerValuable",
+            "SnakeInACanValuable", "ValuableDesertBirdCage", "ValuableDesertZeroGravCrystal",
+            "ValuableLovePotion", "ValuableDesertExplosiveTowerDynamite", "ValuableScale",
+            "ValuableWizardCrystal",
         };
 
         // grabbable objects that move themselves in host-only code but whose script name

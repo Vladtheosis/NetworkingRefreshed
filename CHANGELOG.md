@@ -15,7 +15,10 @@
 - **Every item and valuable in the game was checked.** Now also on Host Assist: enemy orbs,
   surplus bags, power crystals, the camera, teeth bot, snow globe, Eye of Orpigox, crystal
   ball, musical valuables and the spider potion. Their effects only trigger when they break,
-  and the host still handles breaking. Fixed the other way: a few self-moving objects
+  and the host still handles breaking. Also the fire extinguisher, flamethrower, jackhammer,
+  snake-in-a-can, bird cage, zero-gravity crystal, love potion, explosive tower dynamite,
+  scale and wizard crystal: they spray, hurt or affect players near them, and the host keeps
+  doing that on its copy, which now stays right where you hold it. Fixed the other way: a few self-moving objects
   (larva, mine cart, rockslide rocks, the museum robot and others) were being sent to the
   host by mistake and now stay with the host as they should.
 - **Switching a drone on in your hand no longer yanks it back.** It stays instant until
