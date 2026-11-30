@@ -21,7 +21,7 @@ jobs:
           namespace: Revival # the Thunderstore 'team' to publish under
           name: NetworkingRefreshed
           # keep this identical to manifest.json's description — this is what shows on Thunderstore
-          description: 'No more host lag. Your PC predicts every grab, throw, cart and door instantly, so R.E.P.O. co-op feels like singleplayer. Best when everyone has it; works with any host. NetworkingReworked replacement. By Revival.'
+          description: 'Makes R.E.P.O. multiplayer feel like singleplayer: grabs, throws, carts, doors and gun shots react instantly on your screen instead of waiting for the host. Best when everyone has it, works with any host. By Revival.'
           token: ${{ secrets.TCLI_AUTH_TOKEN }}
           version: ${{ github.ref_name }} # tag name = package version
           community: repo
