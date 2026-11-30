@@ -189,7 +189,22 @@ namespace RevivalSync
             "FireExtinguisherValuable", "FlamethrowerValuable", "JackhammerValuable",
             "SnakeInACanValuable", "ValuableDesertBirdCage", "ValuableDesertZeroGravCrystal",
             "ValuableLovePotion", "ValuableDesertExplosiveTowerDynamite", "ValuableScale",
-            "ValuableWizardCrystal",
+            "ValuableWizardCrystal", "ValuableDesertEnergyCrystalChunk",
+        };
+
+        // item scripts that leave the body alone while held or in flight (1.8.1 audit).
+        // ItemGrenade only zeroes velocity / teleports in GrenadeReset and TickEndRPC (after
+        // the blast); the Explosive/Human variants push what they SPAWN. ItemEquippable's
+        // inventory teleports and kinematic switch happen when equipped, which ends the
+        // stream (Follow1 stops on a kinematic body) — weapons have streamed with it since
+        // 1.6.0. Everything else an item can carry (drones, orbs, mines, staffs, tracker,
+        // walkie-talkie, ladder, health pack, revive item...) orients or pushes itself.
+        private static readonly HashSet<string> plainItemTypes = new HashSet<string>
+        {
+            "ItemAttributes", "ItemEquippable", "ItemToggle", "ItemBattery",
+            "ItemInfoUI", "ItemInfoExtraUI", "ItemDeactivatedUntilLevel",
+            "ItemGrenade", "ItemGrenadeExplosive", "ItemGrenadeStun", "ItemGrenadeShockwave",
+            "ItemGrenadeDuctTaped", "ItemGrenadeHuman",
         };
 
         // grabbable objects that move themselves in host-only code but whose script name
@@ -221,7 +236,19 @@ namespace RevivalSync
             {
                 return null;
             }
-            if (pgo.GetComponentInParent<ItemAttributes>() != null) return "item";
+            if (pgo.GetComponentInParent<ItemAttributes>() != null)
+            {
+                // an item is streamed only when EVERY item script on it is known to leave the
+                // body alone while it is held or flying (1.8.1 audit). Anything unexpected on
+                // the prefab keeps the whole item host-driven, and the log names it.
+                foreach (MonoBehaviour c in pgo.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    if (c == null) continue;
+                    string n = c.GetType().Name;
+                    if (n.StartsWith("Item") && !plainItemTypes.Contains(n)) return n;
+                }
+                return null;
+            }
             foreach (MonoBehaviour c in pgo.GetComponentsInChildren<MonoBehaviour>(true))
             {
                 if (c == null) continue;

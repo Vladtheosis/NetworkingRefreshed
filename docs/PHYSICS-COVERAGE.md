@@ -152,7 +152,7 @@ script's name says `Valuable`/`Museum` or it is a `Trap`.
   DesertSnowGlobe, EyeOfOrpigox, CrystalBall, MusicalValuableLogic, SpiderPotion.
 
 **Instant on your screen, host on the old path (not streamed):**
-- Every other item (`ItemAttributes`): drones (all six, until locked on), orbs, grenades,
+- Every other item (`ItemAttributes`): drones (all six, until locked on), orbs,
   mines, health pack, staffs, leaf blower, shockwave, tracker, walkie-talkie, ladder, light,
   duck bucket, equip cube, revive item, valuable box.
 - Traps and trap valuables: all `Trap` subclasses (BabyHead, Barrel, Blender, Gumball, IceSaw,
@@ -177,8 +177,17 @@ DesertExplosiveTowerDynamite (fuse RPC), Scale (weighs what sits on it, host-sid
 WizardCrystal (effect when destroyed). None writes to its own body; the host keeps running
 their effects on its copy, which follows the holder. Untested in a lobby.
 
-**Still host-driven, unconfirmed:** DesertEnergyCrystalChunk (break-time charge cloud, no body
-writes) — not on the author's list.
+DesertEnergyCrystalChunk joined them after the author confirmed it spawns as loot.
+
+**Items (1.8.1):** an item is streamed only if every `Item*` script on it is in
+`HostAssist.plainItemTypes` — today the generic parts (`ItemAttributes`, `ItemEquippable`,
+`ItemToggle`, `ItemBattery`, UI) plus all grenades (`ItemGrenade*`: writes only in the
+post-blast reset). Streamed items stop mirroring the host's held rotation (it would be our own
+echo). Any other item script keeps the item host-driven and the grab log names that script.
+Every other item was confirmed to orient (`TurnXYZ`) or push itself: drones, orbs (magnet,
+feather, zero-g, indestructible), mines, staffs, leaf blower, tracker, walkie-talkie, ladder,
+health pack, revive item, valuable box. Those would need the Instant Weapons treatment (run
+the game's own pose code for the held item) to be streamed.
 
 ---
 

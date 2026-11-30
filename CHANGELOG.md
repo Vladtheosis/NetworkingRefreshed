@@ -18,7 +18,11 @@
   and the host still handles breaking. Also the fire extinguisher, flamethrower, jackhammer,
   snake-in-a-can, bird cage, zero-gravity crystal, love potion, explosive tower dynamite,
   scale and wizard crystal: they spray, hurt or affect players near them, and the host keeps
-  doing that on its copy, which now stays right where you hold it. Fixed the other way: a few self-moving objects
+  doing that on its copy, which now stays right where you hold it. Plus the energy crystal
+  chunk.
+- **Grenades now use Host Assist**: a thrown grenade lands where you threw it on everyone's
+  screen. Other items (drones, mines, staffs, tracker, ladder...) aim or push themselves and
+  stay with the host. Fixed the other way: a few self-moving objects
   (larva, mine cart, rockslide rocks, the museum robot and others) were being sent to the
   host by mistake and now stay with the host as they should.
 - **Switching a drone on in your hand no longer yanks it back.** It stays instant until

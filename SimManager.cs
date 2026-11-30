@@ -482,6 +482,10 @@ namespace RevivalSync
             {
                 st.hostDrivenWhy = HostAssist.HostDrivenReason(pgo, st.cart != null);
                 st.hostDriven = st.hostDrivenWhy != null;
+                // a plain item (grenades, 1.8.1) has no straightening script for us to mirror;
+                // with Host Assist the host's rotation is our own echo, so copying it would
+                // only drag the item back to where we held it a moment ago
+                if (!st.hostDriven) st.mirrorHeldRot = false;
             }
 
             // seed from whatever the transform view last received, so we have a sane

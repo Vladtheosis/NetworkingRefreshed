@@ -1432,3 +1432,13 @@ mapping is by name. Description: dropped "CartSpeedSync auto-disabled" (README k
   the holder's position - arguably MORE correct than the lagged vanilla copy. Watch the next
   log for any of them misbehaving while held (flamethrower/extinguisher spray direction).
   DesertEnergyCrystalChunk stays host-driven (not on the author's list).
+- DesertEnergyCrystalChunk streamed (author: it spawns as loot).
+- ITEMS: scanned every Item* script for body writes (incl. TurnXYZ/Override*). Only grenades
+  are clean while held/flying (ItemGrenade writes in GrenadeReset/TickEndRPC = after the blast;
+  Explosive/Human push the objects they spawn). HostDrivenReason now streams an item iff every
+  Item* MonoBehaviour on it is in plainItemTypes (generic parts + ItemGrenade*); otherwise it
+  returns that script's name as the reason (clearer logs than "item"). Streamed items get
+  mirrorHeldRot = false: with the host following us its rotation is our own delayed echo.
+  Remaining items (drones, orbs, mines, staffs, leaf blower, tracker, walkie, ladder, health
+  pack, revive item, valuable box) orient/push themselves - streaming them would need the
+  Instant Weapons approach (run the game's pose code for the held item locally).
