@@ -1530,3 +1530,7 @@ BepInEx/NetworkingRefreshed-logs. Protocol property "rsync" unchanged, so 1.8.x 
 interoperate. redirect-RevivalSync/ = last RevivalSync 1.9.0 with no DLL, depending on
 Revival-NetworkingRefreshed-1.9.0 (upload NetworkingRefreshed first). update-package.ps1
 builds both zips. Repo folder and GitHub repo name unchanged for now.
+Released 2026-12-01: both 1.9.0 packages live on Thunderstore (NetworkingRefreshed page new;
+RevivalSync 1.9.0 requires NetworkingRefreshed 1.9.0). GitHub repo renamed to
+Vladtheosis/NetworkingRefreshed (old URL redirects). Deprecate RevivalSync only after a few
+weeks of people updating through it; never delete that page - the redirect lives there.
