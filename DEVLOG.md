@@ -1356,3 +1356,50 @@ VERBOSE LINES: client "[shot] X: fired on our side (n bullets), sent to the host
 "[shot] hosting: n bullet(s) placed where the shooter (actor N) aimed" or "... refused
 (why) - using our own raycast". A refusal with "muzzle too far" means Host Assist is not
 keeping the host's gun near the shooter's (check the 1.7.0 follow lines).
+
+## 1.8.1 - playtest of 1.8.0 (2026-11-30): carry damage, sound-only valuables, drones, hinge flap
+
+Two-PC session, client = local profile, Instant Weapons on. Guns: all shots accepted ("placed
+where the shooter aimed", no refusals), user: "perfectly accurate". Carts/doors instant. Every
+streamed object's final pose landed at 0-1cm. Melee fine. Laser gun still host-side (not a
+oneShot gun, see 1.8.0 scope) - user noticed.
+
+CARRY DAMAGE (running with a valuable broke it; "it goes through me though I see it in front"):
+the host replays the stream on the holder's clock (transit + cushion behind) but draws the
+holder's avatar on its own fresher one, so running forward the avatar walks INTO the carried
+object. The follow (vel + gap*20) shoves it back every tick; ImpactDetector.FixedUpdate scores
+any >1 m/s velocity change as an impact, and OnCollisionStay with the avatar turns it into a
+break. Fix: Physics.IgnoreCollision between the object's and the holder's PlayerAvatar
+colliders (non-trigger) while the host follows it; every entry exit goes through
+EndEntry/RemoveEntry, which restores them. LESSON: anything the host replays from a client
+clock must not physically meet things drawn on the host clock - the holder above all.
+
+PILLS "ALL OVER THE PLACE": "[assist] ... not streamed (ValuablePills)" - the name rule in
+HostDrivenReason (any *Valuable* script = host-driven) caught a script that only plays a
+rattle. Scanned all *Valuable* scripts for body writes (AddForce/velocity/TurnXYZ/
+OverrideGrab/Teleport/isKinematic/RPCs...). Sound/visual-only ones are now in plainTypes:
+Pills, RattleSnake, Springs, SawBlade, ForeverCandle, LevitationPotion, SmallPotion (break
+effect runs on the host, which still owns impacts), DesertPopcornStand, Money, Map. NOT added:
+Lighter (TurnXYZ), Milk (forces), TeethBot (rotation), explosive ones (PowerCrystal, Camera,
+Barrel), Phone (trap jolts). The HOST runs HostDrivenReason too (OnEvent), so both need 1.8.1.
+
+DRONE "TURN IT ON, IT STOPS AND TELEPORTS BACK": 1.5.4 made a switched-on drone host-driven
+the moment toggleState flipped. ItemDrone only moves itself in BeamDeployed/Attached (its
+FixedUpdate returns early otherwise); Searching is an inert held item. Handing to vanilla at
+the click snapped it to the host's lagged copy. Now droneOnly needs toggleState AND
+currentState in {BeamDeployed, Attached}. Drones themselves stay unstreamed ("item").
+
+HINGE FLAP: 1,600 "[hinge] Hinge: closed/opened locally" lines - three untouched "Hinge" props
+flipping every ~2.3s all session. PredictHingeClosed applied our local OpenImpulse/
+CloseImpulse decisions to doors nobody touched, against the host's flag. Now it only predicts
+while we hold or push the hinge (localGrab || localPushTimer > 0); untouched hinges are vanilla.
+
+DRONE VANISHED (indestructible drone thrown at a door gone on both screens): client stats went
+registered 43 -> 42 right after the throw, no snap line, so the HOST destroyed it
+(DestroyPhysGrabObject RPC). Drones are not streamed, so the host's flight was vanilla.
+Candidates: fell below y=-50 (PhysGrabObject.Update destroys unless destroyDisable) or "dead".
+No host-side evidence, so DestroyLogPatch now logs "[gone] X: the game destroyed it at
+(x,y,z), speed s [- it fell out of the level]" on the host. Next report should settle it.
+
+Also noted: "[snap] Item Drone Feather: host teleported it (dist=2998.6m)" is the game parking
+an object at AssetManager.physDisabledPosition (0,3000,0) - benign (e.g. put in inventory).

@@ -26,15 +26,21 @@ detects it at startup and turns itself off rather than misbehaving.
 — the host-state capture design, the fully-local door model with event-level reconciliation,
 and the release-state overwrite that makes throws fly clean. Thank you.
 
-## Best with everyone on it
+## Everyone installs it
 
-RevivalSync works on its own with any host. **It works best when the host has it too:**
-then **Host Assist** switches itself on — what you hold is sent straight to the host, so
-the host's copy of your cart or loot follows yours instead of trailing a moment behind, and
-a throw flies the same on every screen with nothing to settle afterwards. Nothing to set
-up: it turns on when it sees the host has the mod, and stays out of the way when not.
-Everyone should be on the same version. The `Host Assist` switch in the config forces it
-off.
+**RevivalSync is made for every player in the lobby to have it, host included.** Then
+**Host Assist** switches itself on: what you hold is sent straight to the host, so the
+host's copy of your cart or loot follows yours instead of trailing a moment behind, a throw
+flies the same on every screen, and your gun shots land where you aimed. Nothing to set up —
+it turns on when it sees the host has the mod. Everyone should be on the same version. The
+`Host Assist` switch in the config forces it off.
+
+**It still works if the host doesn't have it** — you keep the instant carts, doors and
+items on your own screen; you just lose what Host Assist adds.
+
+**Status:** this is about as far as a client-side physics mod can take R.E.P.O.'s
+networking, so RevivalSync is considered feature-complete. Further updates are unlikely
+beyond fixes if a game update breaks it.
 
 ## What it does (works with unmodded hosts)
 

@@ -2,6 +2,25 @@
 
 **Source code / report bugs / help develop:** https://github.com/Vladtheosis/RevivalSync
 
+# 1.8.1 — playtest fixes
+
+- **Running while carrying a valuable no longer damages it.** On the host, the item you
+  carry was being bumped by your own body (the host draws you a split second further ahead
+  than the item), and every bump counted as an impact. The item and its holder no longer
+  collide on the host, just as they never touch on your own screen.
+- **Pills and other loot with sound-only scripts now use Host Assist**, so throwing them
+  lands the same on every screen instead of scattering. Also covers the rattlesnake, saw
+  blade, candle, potions, popcorn stand, money and map valuables. Valuables with real
+  behaviour (phone, scream doll, ice saw...) still stay with the host.
+- **Switching a drone on in your hand no longer yanks it back.** It stays instant until
+  it actually locks onto something; only then does the host take over.
+- Untouched doors and hinges no longer flicker open and shut on your screen.
+- The host's log now says when and where the game deletes an object (for the "thrown drone
+  vanished" report).
+- Everyone is now expected to have the mod (description and README updated). It still
+  works when the host doesn't have it.
+- Both sides need 1.8.1 for the pills fix and the carrying fix.
+
 # 1.8.0 — instant gun shots
 
 - **Guns fire the moment you press, and hit what you aimed at** (needs Instant Weapons on,

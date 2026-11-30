@@ -15,7 +15,7 @@ namespace RevivalSync
     {
         public const string PluginGuid = "com.Revival.revivalsync";
         public const string PluginName = "RevivalSync";
-        public const string PluginVersion = "1.8.0";
+        public const string PluginVersion = "1.8.1";
 
         internal static ManualLogSource Log;
 
@@ -301,6 +301,7 @@ namespace RevivalSync
                 typeof(Patches.GunShotPatch),
                 typeof(Patches.ToggleClaimLogPatch),
                 typeof(Patches.UpgradeCreditLogPatch),
+                typeof(Patches.DestroyLogPatch),
             };
             foreach (Type t in patchTypes)
             {

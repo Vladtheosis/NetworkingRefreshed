@@ -101,6 +101,54 @@ namespace RevivalSync
             public bool finalSleeping;
             public float finalArrived;
             public bool announced;
+            // collisions switched off between the object and its holder's body (host side)
+            public Collider[] objCols, bodyCols;
+        }
+
+        // ---- host: the holder's own body ----
+        // The replay runs on the holder's clock, a transit + cushion behind; the host draws
+        // that player's avatar on a different, fresher one. Running forward, the avatar on the
+        // host walks INTO the object it is carrying, and the follow keeps shoving it back out:
+        // every tick of that contact read as an impact and broke valuables (1.8.0 playtest:
+        // "running with it damages it — it goes through me even though I see it in front").
+        // On the holder's own screen the object never touches them, so neither should it here.
+
+        private static void IgnoreHolder(Entry e, PhysGrabber grabber)
+        {
+            if (e.objCols != null || grabber == null || grabber.playerAvatar == null) return;
+            e.objCols = e.pgo.GetComponentsInChildren<Collider>(true);
+            e.bodyCols = grabber.playerAvatar.GetComponentsInChildren<Collider>(true);
+            SetIgnore(e, true);
+        }
+
+        private static void SetIgnore(Entry e, bool ignore)
+        {
+            if (e.objCols == null || e.bodyCols == null) return;
+            foreach (Collider a in e.objCols)
+            {
+                if (a == null || a.isTrigger) continue;
+                foreach (Collider b in e.bodyCols)
+                {
+                    if (b == null || b.isTrigger) continue;
+                    Physics.IgnoreCollision(a, b, ignore);
+                }
+            }
+        }
+
+        /// <summary>Every way an entry ends goes through here, so the holder's body always
+        /// collides with the object again afterwards.</summary>
+        private static void EndEntry(Entry e)
+        {
+            if (e == null || e.objCols == null) return;
+            SetIgnore(e, false);
+            e.objCols = null;
+            e.bodyCols = null;
+        }
+
+        private static void RemoveEntry(int viewId)
+        {
+            if (entries.TryGetValue(viewId, out Entry e)) EndEntry(e);
+            entries.Remove(viewId);
         }
 
         /// <summary>The longest the holder keeps streaming after letting go; normally it stops
@@ -122,6 +170,13 @@ namespace RevivalSync
             "ValuableObject", "NotValuableObject", "ValuablePropSwitch", "ValuableExtracting",
             "ValuableDiscover", "ValuableDiscoverCustom", "ValuableDiscoverGraphic",
             "ValuableVolume", "ValuableVolumeDebugDisplay",
+            // valuables whose script only plays sounds, particles or visual springs (read for
+            // side effects, 1.8.1): nothing in them moves the body, so streaming them is safe.
+            // The pills were the 1.8.0 playtest's "throws go all over the place" — left on the
+            // old prediction only because the script's name contains "Valuable".
+            "ValuablePills", "ValuableRattleSnake", "ValuableSprings", "ValuableSawBlade",
+            "ValuableForeverCandle", "ValuableLevitationPotion", "ValuableSmallPotion",
+            "ValuableDesertPopcornStand", "MoneyValuable", "MapValuable",
         };
 
         /// <summary>
@@ -254,12 +309,13 @@ namespace RevivalSync
 
                 if ((flags & Abort) != 0)
                 {
-                    if (entries.TryGetValue(viewId, out Entry gone) && gone.actor == ev.Sender) entries.Remove(viewId);
+                    if (entries.TryGetValue(viewId, out Entry gone) && gone.actor == ev.Sender) RemoveEntry(viewId);
                     return;
                 }
 
                 if (!entries.TryGetValue(viewId, out Entry e) || e.actor != ev.Sender)
                 {
+                    EndEntry(e); // another player's hold of it ends here
                     PhotonView view = PhotonView.Find(viewId);
                     PhysGrabObject pgo = view != null ? view.GetComponent<PhysGrabObject>() : null;
                     if (pgo == null || pgo.rb == null) return;
@@ -435,6 +491,7 @@ namespace RevivalSync
             if (entries.Count == 0) return;
             if (!On || !PhotonNetwork.IsMasterClient)
             {
+                foreach (Entry e in entries.Values) EndEntry(e);
                 entries.Clear();
                 return;
             }
@@ -443,7 +500,7 @@ namespace RevivalSync
             {
                 if (!Follow1(kv.Value)) dead.Add(kv.Key);
             }
-            foreach (int id in dead) entries.Remove(id);
+            foreach (int id in dead) RemoveEntry(id);
         }
 
         /// <summary>The host's CartSteer rewrites a handle-held cart's velocity every tick
@@ -458,7 +515,7 @@ namespace RevivalSync
                 Entry e = kv.Value;
                 if (e.pgo != null && e.pgo.gameObject == cart.gameObject)
                 {
-                    if (!Follow1(e)) entries.Remove(kv.Key); // finished here: not again in HostTick
+                    if (!Follow1(e)) RemoveEntry(kv.Key); // finished here: not again in HostTick
                     return;
                 }
             }
@@ -506,7 +563,11 @@ namespace RevivalSync
             if (gap.sqrMagnitude > MaxGap * MaxGap) return true;       // snagged or bogus: host physics wins
 
             // our path replaces the host's lagged copy of that player's grab pull
-            if (grabber != null) grabber.OverridePhysGrabForcesDisable(0.1f);
+            if (grabber != null)
+            {
+                grabber.OverridePhysGrabForcesDisable(0.1f);
+                IgnoreHolder(e, grabber);
+            }
 
             Vector3 v = vel + gap * Follow;
             if (rb.useGravity) v -= Physics.gravity * Time.fixedDeltaTime; // the step adds it back

@@ -417,6 +417,25 @@ namespace RevivalSync.Patches
     }
 
     /// <summary>
+    /// Diagnostics only (1.8.1): the host logs every object the game deletes, with where and
+    /// how fast — the 1.8.0 playtest lost an indestructible drone thrown at a door on both
+    /// screens and neither log said why. Falling below y = -50 (out of the level) destroys
+    /// anything without destroyDisable; a broken ("dead") object is destroyed too.
+    /// </summary>
+    [HarmonyPatch(typeof(PhysGrabObject), nameof(PhysGrabObject.DestroyPhysGrabObject))]
+    internal static class DestroyLogPatch
+    {
+        private static void Prefix(PhysGrabObject __instance)
+        {
+            if (__instance == null || !PhotonNetwork.IsMasterClient || !Plugin.VerboseLogging.Value) return;
+            Vector3 p = __instance.transform.position;
+            float speed = __instance.rb != null ? __instance.rb.velocity.magnitude : 0f;
+            Plugin.Log.LogInfo($"[gone] {__instance.name}: the game destroyed it at ({p.x:F1}, {p.y:F1}, {p.z:F1}), speed {speed:F1}" +
+                (p.y < -50f ? " — it fell out of the level" : ""));
+        }
+    }
+
+    /// <summary>
     /// Instant door opening. The hinge logic we run locally calls OpenImpulse / CloseImpulse
     /// when it decides a door opens or shuts, but on a client those only do something on
     /// the host — and the "closed" flag they control is what pins a shut door in place.

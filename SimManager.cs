@@ -845,7 +845,12 @@ namespace RevivalSync
                 // (ItemDrone.FixedUpdate), so it is the host's whether or not we hold it — a
                 // switched-on drone simulated in the hand sat still while the host's copy
                 // flew to its target.
-                bool droneOnly = (st.droneSelf != null && st.droneToggle != null && st.droneToggle.toggleState)
+                // 1.8.1: only once the drone has locked on (beam out / attached). Switched on but
+                // still searching, it does nothing but sit in the hand — handing it to vanilla
+                // sync right at the click yanked it back to the host's lagged copy ("turning
+                // on the drone stops it and teleports it back").
+                bool droneOnly = (st.droneSelf != null && st.droneToggle != null && st.droneToggle.toggleState
+                        && (st.droneSelf.currentState == ItemDrone.State.BeamDeployed || st.droneSelf.currentState == ItemDrone.State.Attached))
                     || (!st.localGrab && droneTargetMap.Count > 0 && droneTargetMap.ContainsKey(st.pgo));
                 if (droneOnly != st.droneExempt)
                 {
@@ -1526,6 +1531,10 @@ namespace RevivalSync
         {
             SimState st = HingeState(hinge);
             if (st == null || hingeClosed(hinge) == closed) return;
+            // only a door WE are moving: an untouched hinge left to our local logic flapped
+            // open/shut every ~2.3s for a whole session against the host's flag (1.8.0 log:
+            // 1,600 lines from three "Hinge" props nobody was near)
+            if (!st.localGrab && st.localPushTimer <= 0f) return;
             hingeClosed(hinge) = closed;
             if (!closed) st.hingeOpenedAt = Time.unscaledTime;
             if (Plugin.VerboseLogging.Value)

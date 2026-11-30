@@ -99,6 +99,27 @@ $eyeY = $C
 $eyeDX = 64.0
 $eyeW = 52.0; $eyeH = 104.0
 
+# ---------------- alternative centre: an "RS" monogram ----------------
+# second argument picks the centre: "head" (default) or the letters to draw, e.g. "rs"
+$mark = if ($args.Count -gt 1) { $args[1] } else { 'head' }
+$markW = 392.0
+function Get-MarkPath {
+    $fam = [System.Drawing.FontFamily]::Families | Where-Object { $_.Name -eq 'Bahnschrift' } | Select-Object -First 1
+    if (-not $fam) { $fam = New-Object System.Drawing.FontFamily('Segoe UI Black') }
+    $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $p.FillMode = [System.Drawing.Drawing2D.FillMode]::Winding   # the font's contours overlap
+    $p.AddString($mark.ToUpper(), $fam, [int][System.Drawing.FontStyle]::Bold, 400, (New-PointF 0 0), [System.Drawing.StringFormat]::GenericTypographic)
+    $b = $p.GetBounds()
+    $k = $markW / $b.Width
+    $m = New-Object System.Drawing.Drawing2D.Matrix
+    $app = [System.Drawing.Drawing2D.MatrixOrder]::Append
+    $m.Translate(-($b.X + $b.Width / 2), -($b.Y + $b.Height / 2), $app)
+    $m.Scale($k, $k, $app)
+    $m.Translate($C, $C, $app)
+    $p.Transform($m)
+    return $p
+}
+
 # ================= compose =================
 $canvas = New-Canvas; $img = $canvas[0]; $g = $canvas[1]
 
@@ -119,10 +140,18 @@ for ($x = 0; $x -le $S; $x += 64) { $g.DrawLine($gridPen, $x, 0, $x, $S); $g.Dra
 # glow layer: everything bright, drawn fat, then blurred twice (wide + tight)
 $glowC = New-Canvas; $glow = $glowC[0]; $gg = $glowC[1]
 Add-Ring $gg 255 40 $false
-foreach ($sx in @(-1, 1)) {
-    $eb = New-Object System.Drawing.SolidBrush((New-Color 255 255 120 50))
-    $gg.FillEllipse($eb, [float]($C + $sx * $eyeDX - $eyeW), [float]($eyeY - $eyeH), [float]($eyeW * 2), [float]($eyeH * 2))
-    $eb.Dispose()
+if ($mark -ne 'head') {
+    $mp = Get-MarkPath
+    $gp = New-Object System.Drawing.Pen((New-Color 255 255 110 50), 34)
+    $gp.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+    $gg.DrawPath($gp, $mp); $gg.FillPath((New-Object System.Drawing.SolidBrush((New-Color 255 255 110 50))), $mp)
+    $gp.Dispose()
+} else {
+    foreach ($sx in @(-1, 1)) {
+        $eb = New-Object System.Drawing.SolidBrush((New-Color 255 255 120 50))
+        $gg.FillEllipse($eb, [float]($C + $sx * $eyeDX - $eyeW), [float]($eyeY - $eyeH), [float]($eyeW * 2), [float]($eyeH * 2))
+        $eb.Dispose()
+    }
 }
 $gg.Dispose()
 $wide = Get-Blurred $glow 40
@@ -136,6 +165,17 @@ $g.DrawImage($tight, (New-Object System.Drawing.Rectangle(0, 0, $S, $S)), 0, 0, 
 # the ring itself
 Add-Ring $g 255 0 $true
 
+$eg = $null; $eyeBloom = $null
+if ($mark -ne 'head') {
+    # monogram: dark outline for contrast, then a white-hot to orange fill
+    $mp = Get-MarkPath
+    $mb = $mp.GetBounds()
+    $edge = New-Object System.Drawing.Pen((New-Color 230 40 6 10), 14)
+    $edge.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+    $g.DrawPath($edge, $mp)
+    $tb = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-PointF 0 ($mb.Top - 40)), (New-PointF 0 ($mb.Bottom + 40)), (New-Color 255 255 236 200), (New-Color 255 255 96 40))
+    $g.FillPath($tb, $mp)
+} else {
 # head: a plain dark rounded plate with a thin red edge
 $head = Get-HeadPath
 $hb = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-PointF 0 ($hy - 2)), (New-PointF 0 ($hy + $hh + 2)), (New-Color 255 30 28 35), (New-Color 255 12 11 15))
@@ -167,6 +207,7 @@ $egg.Dispose()
 $eyeBloom = Get-Blurred $eg 90
 $cm3 = New-Object System.Drawing.Imaging.ColorMatrix; $cm3.Matrix33 = 0.55; $fade3 = New-Object System.Drawing.Imaging.ImageAttributes; $fade3.SetColorMatrix($cm3)
 $g.DrawImage($eyeBloom, (New-Object System.Drawing.Rectangle(0, 0, $S, $S)), 0, 0, $S, $S, [System.Drawing.GraphicsUnit]::Pixel, $fade3)
+}
 
 # fine scanlines + vignette
 $scan = New-Object System.Drawing.Pen((New-Color 18 0 0 0), 4)
@@ -190,5 +231,6 @@ $og.DrawImage($img, 0, 0, 256, 256)
 $og.Dispose()
 $target = if ($args.Count -gt 0) { $args[0] } else { Join-Path $PSScriptRoot "icon.png" }
 $out.Save($target, [System.Drawing.Imaging.ImageFormat]::Png)
-$out.Dispose(); $img.Dispose(); $glow.Dispose(); $wide.Dispose(); $tight.Dispose(); $eg.Dispose(); $eyeBloom.Dispose()
+$out.Dispose(); $img.Dispose(); $glow.Dispose(); $wide.Dispose(); $tight.Dispose()
+if ($eg) { $eg.Dispose() }; if ($eyeBloom) { $eyeBloom.Dispose() }
 Write-Output "saved $target"
