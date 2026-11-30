@@ -2,7 +2,7 @@
     "name": "NetworkingRefreshed",
     "version_number": "1.9.0",
     "website_url": "https://github.com/Vladtheosis/NetworkingRefreshed",
-    "description": "Makes R.E.P.O. multiplayer feel like singleplayer: grabs, throws, carts, doors and gun shots react instantly on your screen instead of waiting for the host. Best when everyone has it, works with any host. By Revival.",
+    "description": "Makes R.E.P.O. multiplayer feel like singleplayer: grabs, throws, carts, doors and gun shots react instantly on your screen instead of waiting for the host. Best when everyone has it, works with any host. NetworkingReworked replacement. By Revival.",
     "dependencies": [
         "BepInEx-BepInExPack-5.4.2100"
     ]
