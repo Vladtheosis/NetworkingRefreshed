@@ -15,6 +15,10 @@
 - **A door destroyed by the cart laser (or an explosion) no longer stays hanging** on your
   screen until you touch it. Your copy lets go of its hinge as soon as the host starts
   destroying the door.
+- **A cart carrying a cart cannon or cart laser now moves together with it.** The turret has
+  to stay on the host's normal sync (only the host keeps it standing and aiming), so it
+  trailed behind the instant cart. While a turret rides in a cart, that cart is on normal
+  sync too; take the turret out and the cart is instant again.
 - Both sides need 1.8.3.
 
 # 1.8.2 — carrying, doors, grenades, drones

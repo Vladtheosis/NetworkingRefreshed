@@ -1498,11 +1498,16 @@ fine, carts vs doors fine (a hard hit snaps the hinges = vanilla). Guns fine.
   CheckHingeBroken (only "broken") never dropped our kept local joint. Now "dead" counts too.
   (The host deletes a dead object only once nobody grabs it: PhysGrabObject.Update
   dead && playerGrabbing.Count == 0.) Not confirmed in a log - no client line for it.
-- CART CANNON / LASER lag behind the instant cart: NOT fixed. They are vanilla on purpose
-  (CanSimulate: ItemCartCannonMain - master-only GreatCorrector holds them up). Offsetting the
-  turret with our cart is fragile: PhotonTransformView.Update on a non-kinematic client body
-  smooths FROM rb.position, so a per-frame offset would feed back. Options for the author:
-  (a) cart goes vanilla while a turret rides in it (what NetworkSync does), (b) carry the
-  turret rigidly with our cart locally (loses its aiming visuals). Pending decision.
+- CART CANNON / LASER lagged behind the instant cart. They stay vanilla on purpose
+  (CanSimulate: ItemCartCannonMain - master-only GreatCorrector holds them up), and
+  offsetting the turret with our cart is fragile (PhotonTransformView.Update on a
+  non-kinematic client body smooths FROM rb.position, so an offset would feed back).
+  Author chose option (a), as NetworkSync does: a cart carrying a turret joins the
+  drone/orb exemption (vanilla sync, Abort to the host). Detection: turret's
+  impactDetector.inCart (host-driven via InCartRPC, so it stays valid while the cart is
+  vanilla and its itemsInCart no longer updates here) + nearest registered cart within
+  2.5m; turrets cached in the 5s sweep (RefreshTurrets). CartAuthorityPatch already
+  returns false for exempt carts (HasPhysicsAuthority checks droneExempt), and TickHeld
+  re-asserts isMaster every tick, so taking the turret out hands the cart back cleanly.
 - Two RevivalSync folders in the profile (r2modman import + manual deploy); same DLL. Deploy
   now writes every Revival-RevivalSync* folder; user asked to remove the old entry.

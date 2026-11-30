@@ -784,9 +784,64 @@ namespace RevivalSync
             }
         }
 
+        // ---- cart turrets (1.8.3) ----
+        // The cart cannon and cart laser stay on vanilla sync (CanSimulate: the master-only
+        // GreatCorrector holds them up), so in an instant cart they trailed behind it. Chosen
+        // fix (author): while a turret rides in a cart, the CART goes to vanilla sync too, so
+        // the two always move together — NetworkSync does the same.
+        internal static PhysGrabObject[] cachedTurrets;
+        private static AccessTools.FieldRef<PhysGrabObjectImpactDetector, bool> detInCart;
+        private static bool turretAccessorTried;
+        private static readonly HashSet<PhysGrabCart> turretCarts = new HashSet<PhysGrabCart>();
+
+        internal static void RefreshTurrets()
+        {
+            if (!turretAccessorTried)
+            {
+                turretAccessorTried = true;
+                try { detInCart = AccessTools.FieldRefAccess<PhysGrabObjectImpactDetector, bool>("inCart"); }
+                catch (Exception e)
+                {
+                    detInCart = null;
+                    Plugin.Log.LogWarning($"Cart turret handoff disabled (game internals changed): {e.Message}");
+                }
+            }
+            var list = new List<PhysGrabObject>();
+            foreach (ItemCartCannonMain t in UnityEngine.Object.FindObjectsByType<ItemCartCannonMain>(FindObjectsSortMode.None))
+            {
+                PhysGrabObject p = t != null ? t.GetComponentInParent<PhysGrabObject>() : null;
+                if (p != null) list.Add(p);
+            }
+            cachedTurrets = list.ToArray();
+        }
+
+        private static void RebuildTurretCarts()
+        {
+            turretCarts.Clear();
+            if (detInCart == null || cachedTurrets == null || cachedTurrets.Length == 0) return;
+            foreach (PhysGrabObject t in cachedTurrets)
+            {
+                if (t == null) continue;
+                PhysGrabObjectImpactDetector det = t.GetComponent<PhysGrabObjectImpactDetector>();
+                // "in a cart" comes from the host (InCartRPC), so it stays right even while the
+                // cart is on vanilla sync and its own item list is no longer updated here
+                if (det == null || !detInCart(det)) continue;
+                PhysGrabCart best = null;
+                float bestDist = 2.5f;
+                foreach (SimState s in states.Values)
+                {
+                    if (s.cart == null || s.rb == null) continue;
+                    float d = Vector3.Distance(s.rb.position, t.transform.position);
+                    if (d < bestDist) { bestDist = d; best = s.cart; }
+                }
+                if (best != null) turretCarts.Add(best);
+            }
+        }
+
         private static void RebuildDroneTargets()
         {
             RebuildOrbTargets();
+            RebuildTurretCarts();
             droneTargetMap.Clear();
             if (droneMagnetActive == null || cachedDrones == null) return;
             foreach (ItemDrone d in cachedDrones)
@@ -916,6 +971,8 @@ namespace RevivalSync
                         && (!st.localGrab || st.droneSelf.currentState == ItemDrone.State.BeamDeployed || st.droneSelf.currentState == ItemDrone.State.Attached))
                     || (!st.localGrab && droneTargetMap.Count > 0 && droneTargetMap.ContainsKey(st.pgo))
                     || (!st.localGrab && orbTargets.Count > 0 && orbTargets.Contains(st.pgo));
+                bool turretRide = st.cart != null && turretCarts.Count > 0 && turretCarts.Contains(st.cart);
+                droneOnly |= turretRide;
                 if (droneOnly != st.droneExempt)
                 {
                     st.droneExempt = droneOnly;
@@ -939,9 +996,11 @@ namespace RevivalSync
                     }
                     if (Plugin.VerboseLogging.Value)
                     {
-                        Plugin.Log.LogInfo(droneOnly
-                            ? $"[drone] {st.pgo.name}: a drone or orb drives it — the host has it until released"
-                            : $"[drone] {st.pgo.name}: no drone or orb on it any more — simulated again");
+                        Plugin.Log.LogInfo(!droneOnly
+                            ? $"[drone] {st.pgo.name}: no drone, orb or cart turret on it any more — simulated again"
+                            : turretRide
+                                ? $"[drone] {st.pgo.name}: carries a cart cannon/laser — normal sync until it is taken out"
+                                : $"[drone] {st.pgo.name}: a drone or orb drives it — the host has it until released");
                     }
                 }
                 if (st.droneExempt)
@@ -1947,6 +2006,7 @@ namespace RevivalSync
                     SimManager.EnsureDroneAccessors();
                     SimManager.cachedDrones = UnityEngine.Object.FindObjectsByType<ItemDrone>(FindObjectsSortMode.None);
                     SimManager.RefreshOrbs();
+                    SimManager.RefreshTurrets();
                 }
             }
 
