@@ -973,6 +973,13 @@ namespace RevivalSync
                     || (!st.localGrab && orbTargets.Count > 0 && orbTargets.Contains(st.pgo));
                 bool turretRide = st.cart != null && turretCarts.Count > 0 && turretCarts.Contains(st.cart);
                 droneOnly |= turretRide;
+                // 1.9.2: SHARED HOLD — we and another player hold it at once. Our copy only
+                // feels our own hand and Host Assist made the host follow it, overriding the
+                // other player's pull: "when two people hold the cart it gives priority to the
+                // client". Vanilla is right here (the host adds every grab together), so the
+                // object is the host's while the hold is shared; instant again once it isn't.
+                bool sharedHold = !st.isHinge && st.localGrab && HeldByAnotherPlayer(st);
+                droneOnly |= sharedHold;
                 if (droneOnly != st.droneExempt)
                 {
                     st.droneExempt = droneOnly;
@@ -997,7 +1004,9 @@ namespace RevivalSync
                     if (Plugin.VerboseLogging.Value)
                     {
                         Plugin.Log.LogInfo(!droneOnly
-                            ? $"[drone] {st.pgo.name}: no drone, orb or cart turret on it any more — simulated again"
+                            ? $"[drone] {st.pgo.name}: no drone, orb, cart turret or second holder any more — simulated again"
+                            : sharedHold
+                                ? $"[drone] {st.pgo.name}: another player holds it too — normal shared physics until one lets go"
                             : turretRide
                                 ? $"[drone] {st.pgo.name}: carries a cart cannon/laser — normal sync until it is taken out"
                                 : $"[drone] {st.pgo.name}: a drone or orb drives it — the host has it until released");

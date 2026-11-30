@@ -15,7 +15,7 @@ namespace RevivalSync
     {
         public const string PluginGuid = "com.Revival.revivalsync";
         public const string PluginName = "NetworkingRefreshed";
-        public const string PluginVersion = "1.9.1";
+        public const string PluginVersion = "1.9.2";
 
         internal static ManualLogSource Log;
 
@@ -306,6 +306,8 @@ namespace RevivalSync
                 typeof(Patches.UpgradeCreditLogPatch),
                 typeof(Patches.DestroyLogPatch),
                 typeof(Patches.HostAssistImpactPatch),
+                typeof(Patches.DeadObjectGrabPrunePatch),
+                typeof(Patches.DeadHingeDiagPatch),
             };
             foreach (Type t in patchTypes)
             {

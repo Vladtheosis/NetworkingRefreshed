@@ -412,6 +412,18 @@ namespace RevivalSync
         /// <summary>Host: we follow clients and take their shots.</summary>
         internal static bool HostServes => On && PhotonNetwork.IsMasterClient;
 
+        /// <summary>Is anyone other than this player (actor number) grabbing the object?</summary>
+        private static bool HeldByOtherThan(PhysGrabObject pgo, int actor)
+        {
+            List<PhysGrabber> grabbing = pgo.playerGrabbing;
+            for (int i = 0; i < grabbing.Count; i++)
+            {
+                PhysGrabber g = grabbing[i];
+                if (g != null && g.photonView != null && g.photonView.OwnerActorNr != actor) return true;
+            }
+            return false;
+        }
+
         /// <summary>Is this player (actor number) grabbing the object on our side?</summary>
         internal static bool ActorHolds(PhysGrabObject pgo, int actor) => pgo != null && GrabberOf(pgo, actor) != null;
 
@@ -767,6 +779,12 @@ namespace RevivalSync
                 // else has picked it up
                 if (e.pgo.playerGrabbing.Count > 0 || now - e.releasedAt > Tail + 1f) return false;
             }
+
+            // 1.9.2: someone else holds it too (the host player, or a third player). Following
+            // would override their pull and hand the object to the streaming client; the
+            // game's own physics adds every grab together, which is right for a shared hold.
+            // The client hands it back too (SimManager shared-hold exemption + Abort).
+            if (HeldByOtherThan(e.pgo, e.actor)) return true;
 
             // where the holder's copy was one transit + cushion ago, one tick ahead (the
             // velocities set now act over the coming physics step)

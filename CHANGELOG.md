@@ -2,6 +2,19 @@
 
 **Source code / report bugs / help develop:** https://github.com/Vladtheosis/NetworkingRefreshed
 
+# 1.9.2 — shared holds, doors destroyed by the cart laser
+
+- **Two players can hold the same cart, item or valuable again.** When a client and the host
+  (or anyone else) held it together, the client always won and the host couldn't move it:
+  the host was copying the client's movement and ignoring its own pull. While a hold is
+  shared, the object now uses the game's normal physics, which adds everyone's pull
+  together; as soon as only one player holds it, it is instant again.
+
+- **A door the cart laser destroys disappears right away** instead of hanging in place until
+  someone touches it. The game only deletes a destroyed object once nobody is grabbing it,
+  and an old, finished grab could stay stuck on the door; the host now clears those.
+- Both sides should update (the fix runs on the host).
+
 # 1.9.1 — Instant Weapons for everyone
 
 - **Instant Weapons is on for everyone now** and no longer experimental: guns and melee

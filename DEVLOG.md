@@ -1547,3 +1547,28 @@ weeks of people updating through it; never delete that page - the redirect lives
 - The RevivalSync redirect stays at 1.9.0 (requires NetworkingRefreshed-1.9.0; managers then
   offer 1.9.1 as a normal update). update-package.ps1 now skips the redirect zip when its
   version differs instead of failing.
+
+## 1.9.2 - laser-killed doors hang until touched (2026-12-01)
+Facts: cart laser HurtCollider -> DestroyHinge -> DestroyHingeRPC (PhysGrabHinge.dead on all);
+host PhysGrabHinge.Update -> after 0.1s ImpactDetector.DestroyObject() (forced=false; returns
+if destroyDisable, a PREFAB field) -> PhysGrabObject.dead -> PhysGrabObject.Update deletes it
+only when playerGrabbing.Count == 0. The game prunes playerGrabbing (entries whose grabber is
+gone or no longer grabbing) ONLY inside `if (grabbed)`. 1.8.3 log: client saw the door dying
+at 19:58:55.6, host deleted it at 19:59:00.8 (speed 3.5 -> it was moving, i.e. touched).
+User: "it's just there and if touched in a certain way it disappears" = grabbing sets
+grabbed, the pruning runs, release -> count 0 -> deleted. So a stale grab entry kept the dead
+door alive. (Stale grabber entries are a known side effect of instant grabs - [stale-grab].)
+FIX (host): DeadObjectGrabPrunePatch, prefix of PhysGrabObject.Update - for a DEAD object,
+remove entries whose grabber is null / not grabbing / grabbing another object (the game's own
+pruning rule plus "holds this object"), log "[gone] X is dead but was held up by N stale grab
+entries (...)". DIAG: DeadHingeDiagPatch logs once if a hinge is dead 1s without its object
+being dead (= destroyDisable refusal, the other possible cause). Next log decides which.
+SHARED HOLDS (user, "very important"): client + host holding the same cart -> the client
+always wins, "the host can't even move it"; likely the same for items/valuables. Cause: the
+host's Follow1 called OverridePhysGrabForcesDisable on the streaming client's grabber and SET
+the velocity to the client's path every tick, so the host player's own grab force was
+overwritten; and the client simulates with only its own hand. FIX: (1) host: Follow1 returns
+(no command) while HeldByOtherThan(pgo, e.actor); (2) client: sharedHold = !isHinge &&
+localGrab && HeldByAnotherPlayer(st) joins the drone/orb/turret exemption -> vanilla sync,
+reliable Abort to the host; TickHeld re-asserts authority when it ends. Vanilla is correct
+for shared holds (the host sums every grab).
