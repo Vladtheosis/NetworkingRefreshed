@@ -1534,3 +1534,16 @@ Released 2026-12-01: both 1.9.0 packages live on Thunderstore (NetworkingRefresh
 RevivalSync 1.9.0 requires NetworkingRefreshed 1.9.0). GitHub repo renamed to
 Vladtheosis/NetworkingRefreshed (old URL redirects). Deprecate RevivalSync only after a few
 weeks of people updating through it; never delete that page - the redirect lives there.
+
+## 1.9.1 - Instant Weapons on for everyone; description; links (2026-12-01)
+- Instant Weapons out of experimental: NEW config key "Instant Weapons" default true (the old
+  "Instant Weapons (experimental)" defaulted false and BepInEx keeps saved values, so only a
+  new key turns it on for everyone; the old key is orphaned in existing cfgs). Still a switch.
+- Description (author's pick, 248 chars): "Makes R.E.P.O. multiplayer feel like singleplayer: ...
+  NetworkingReworked replacement. By Revival." 1.9.0 shipped with the old GitHub URL in its
+  manifest; 1.9.1 carries github.com/Vladtheosis/NetworkingRefreshed. set-token.ps1 repo too.
+- README Known issues reduced to the author's line: doors may occasionally disappear, cause
+  unknown (see the laser-door notes under 1.9.0).
+- The RevivalSync redirect stays at 1.9.0 (requires NetworkingRefreshed-1.9.0; managers then
+  offer 1.9.1 as a normal update). update-package.ps1 now skips the redirect zip when its
+  version differs instead of failing.

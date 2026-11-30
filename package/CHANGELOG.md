@@ -2,6 +2,16 @@
 
 **Source code / report bugs / help develop:** https://github.com/Vladtheosis/NetworkingRefreshed
 
+# 1.9.1 — Instant Weapons for everyone
+
+- **Instant Weapons is on for everyone now** and no longer experimental: guns and melee
+  weapons follow your hand instantly, and with a host that has the mod your shots fire the
+  moment you press. It is a new setting, so it is on even if you had the old experimental
+  one off; you can still switch it off in the config.
+- New Thunderstore description, and the links point to the renamed GitHub page
+  (github.com/Vladtheosis/NetworkingRefreshed).
+- Known issue: doors may occasionally disappear; the cause isn't known yet.
+
 # 1.9.0 — RevivalSync is now NetworkingRefreshed
 
 - **New name, same mod.** RevivalSync continues as **NetworkingRefreshed**. Your settings

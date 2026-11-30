@@ -4,7 +4,7 @@
 # Run this, paste the token when asked. The token is never written to any file —
 # it goes straight into GitHub's encrypted secret store.
 $ErrorActionPreference = "Stop"
-$repo = "Vladtheosis/RevivalSync"
+$repo = "Vladtheosis/NetworkingRefreshed"
 
 # make sure the GitHub CLI is available (installed via winget)
 $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +

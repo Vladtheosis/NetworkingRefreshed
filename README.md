@@ -51,9 +51,10 @@ beyond fixes if a game update breaks it.
   no host round trip. Carts follow you at full speed with the game's real steering feel;
   throws fly the way you threw them. Objects the host has to drive itself (vehicles,
   switched-on drones, the duck, enemy parts) use the game's normal sync.
-- **Instant Weapons (experimental, off by default)**: guns and melee weapons follow your
-  hand instantly, with the game's own aiming, turning and swinging running on your side.
-  Off, weapons use the game's normal sync — always correct, with the usual delay.
+- **Instant Weapons**: guns and melee weapons follow your hand instantly, with the game's
+  own aiming, turning and swinging running on your side. With a host that has the mod,
+  pistol, shotgun and tranq gun shots fire the moment you press and hit what you aimed at.
+  You can switch it off in the config; weapons then use the game's normal sync.
 - **Instant doors**: doors and cabinets run the game's own hinge logic locally, so they
   swing the moment you touch them (the host still decides when they break).
 - **Synced world**: everything you're not holding glides smoothly toward the host's
@@ -90,10 +91,7 @@ like vanilla; only the physics feel is local.
 
 ## Known issues
 
-- **Doors and cupboards can occasionally appear desynced** from what the host sees
-  (e.g. open on one screen, closed on the other). This is actively being worked on —
-  if it happens to you, a report with `Verbose Logging` on and your `LogOutput.log`
-  attached helps a lot.
+- **Doors may occasionally disappear**, and I have no idea why yet — it's being worked on.
 
 Everyone can (and should) install it. While you host, the only thing it does is Host
 Assist for your friends who have it; everything else activates when you are a client.
@@ -106,8 +104,8 @@ has its own switch in section "1. Main". Easiest with the in-game settings menu 
 Three sections:
 
 - **1. Main** — plain on/off switches (instant carts / doors / items, Host Assist, no
-  timeout kicks, smooth enemies). Safe to flip; everything defaults to ON except the two
-  marked experimental (Instant Weapons, Trajectory Matching).
+  timeout kicks, smooth enemies, instant weapons). Safe to flip; everything defaults to ON
+  except Trajectory Matching, which is experimental.
 - **2. Fine-Tuning** — numbers for how firmly things sync. The defaults are good; touch
   only if you're troubleshooting something specific.
 - **3. Debug** — `Verbose Logging`: turn ON before reporting a bug and include your

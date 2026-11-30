@@ -15,7 +15,7 @@ namespace RevivalSync
     {
         public const string PluginGuid = "com.Revival.revivalsync";
         public const string PluginName = "NetworkingRefreshed";
-        public const string PluginVersion = "1.9.0";
+        public const string PluginVersion = "1.9.1";
 
         internal static ManualLogSource Log;
 
@@ -172,7 +172,10 @@ namespace RevivalSync
                 "Vehicles, switched-on drones and the duck always use the game's normal sync " +
                 "(they move themselves). Only turn this off if an item misbehaves for you. " +
                 "Changes apply from the next level.");
-            InstantWeapons = Config.Bind("1. Main", "Instant Weapons (experimental)", false,
+            // 1.9.1: no longer experimental and ON for everyone. A NEW key on purpose — BepInEx
+            // keeps a saved value, so only renaming it turns it on for players who had the old
+            // "Instant Weapons (experimental)" switched off (its default was off).
+            InstantWeapons = Config.Bind("1. Main", "Instant Weapons", true,
                 "Guns and melee weapons follow your hand instantly: the game's own aiming, " +
                 "turning and swinging runs on your side for the weapon you hold. With a host " +
                 "that also has NetworkingRefreshed (or RevivalSync 1.8+) with Host Assist on, pistol, shotgun and tranq gun " +

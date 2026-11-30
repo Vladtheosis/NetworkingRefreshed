@@ -41,7 +41,12 @@ New-UploadZip "1-UPLOAD-FIRST_NetworkingRefreshed-$version.zip" @($dll, "$PSScri
 # the redirect: same version number, its manifest depends on this exact NetworkingRefreshed
 $redirect = "$PSScriptRoot\redirect-RevivalSync"
 $rm = Get-Content "$redirect\manifest.json" -Raw | ConvertFrom-Json
-if ($rm.version_number -ne $version -or -not ($rm.dependencies -contains "Revival-NetworkingRefreshed-$version")) {
-    throw "redirect-RevivalSync/manifest.json must be version $version and depend on Revival-NetworkingRefreshed-$version"
+if ($rm.version_number -ne $version) {
+    # the redirect only needs re-uploading when it changes; the live one keeps installing
+    # NetworkingRefreshed and mod managers then offer its newer versions as normal updates
+    Write-Output "redirect-RevivalSync stays at $($rm.version_number) (already live) - no redirect zip this time"
+} elseif (-not ($rm.dependencies -contains "Revival-NetworkingRefreshed-$version")) {
+    throw "redirect-RevivalSync/manifest.json $version must depend on Revival-NetworkingRefreshed-$version"
+} else {
+    New-UploadZip "2-UPLOAD-SECOND_RevivalSync-redirect-$version.zip" @("$redirect\manifest.json", "$redirect\README.md", "$PSScriptRoot\icon.png")
 }
-New-UploadZip "2-UPLOAD-SECOND_RevivalSync-redirect-$version.zip" @("$redirect\manifest.json", "$redirect\README.md", "$PSScriptRoot\icon.png")
