@@ -1,7 +1,7 @@
 {
     "name": "RevivalSync",
     "version_number": "1.9.0",
-    "website_url": "https://github.com/Vladtheosis/RevivalSync",
+    "website_url": "https://github.com/Vladtheosis/NetworkingRefreshed",
     "description": "RevivalSync is now NetworkingRefreshed. This package only installs NetworkingRefreshed for you; your settings carry over. By Revival.",
     "dependencies": [
         "Revival-NetworkingRefreshed-1.9.0"

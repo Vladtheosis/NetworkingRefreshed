@@ -1,6 +1,6 @@
 *Made by Revival*
 
-**Source code / report bugs / help develop:** https://github.com/Vladtheosis/RevivalSync
+**Source code / report bugs / help develop:** https://github.com/Vladtheosis/NetworkingRefreshed
 
 # 1.9.0 — RevivalSync is now NetworkingRefreshed
 

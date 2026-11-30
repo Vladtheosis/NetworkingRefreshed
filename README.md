@@ -5,7 +5,7 @@ the RevivalSync package now just installs this one.*
 
 Made by **Revival**
 
-**Source code — help welcome:** https://github.com/Vladtheosis/RevivalSync
+**Source code — help welcome:** https://github.com/Vladtheosis/NetworkingRefreshed
 (issues, bug reports with logs, and pull requests are all appreciated; see `DEVLOG.md` there
 for the architecture and lessons learned)
 
