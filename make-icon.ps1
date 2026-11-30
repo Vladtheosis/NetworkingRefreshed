@@ -117,8 +117,27 @@ function Get-MarkPath {
     $m.Scale($k, $k, $app)
     $m.Translate($C, $C, $app)
     $p.Transform($m)
+    # Optical centring: the bounding box is centred, but the INK is not when one letter is
+    # more open than the other (N is solid, R is open under its bowl: the ink sat ~9px left
+    # at 1024, "NR doesn't seem to be centered"). Shift by most of the gap between the box
+    # centre and the ink's centre of mass; a full shift over-corrects to the eye.
+    if ($null -eq $script:markShift) {
+        $probe = New-Object System.Drawing.Bitmap(256, 256)
+        $pg = [System.Drawing.Graphics]::FromImage($probe)
+        $pg.ScaleTransform(0.25, 0.25)
+        $pg.FillPath([System.Drawing.Brushes]::White, $p)
+        $pg.Dispose()
+        $sum = 0.0; $n = 0
+        for ($y = 0; $y -lt 256; $y++) { for ($x = 0; $x -lt 256; $x++) { if ($probe.GetPixel($x, $y).R -gt 128) { $sum += $x + 0.5; $n++ } } }
+        $probe.Dispose()
+        $script:markShift = if ($n -gt 0) { ($C - ($sum / $n) * 4) * 0.75 } else { 0 }
+    }
+    $shift = New-Object System.Drawing.Drawing2D.Matrix
+    $shift.Translate([float]$script:markShift, 0)
+    $p.Transform($shift)
     return $p
 }
+$script:markShift = $null
 
 # ================= compose =================
 $canvas = New-Canvas; $img = $canvas[0]; $g = $canvas[1]
