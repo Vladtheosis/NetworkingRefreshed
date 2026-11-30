@@ -2,6 +2,22 @@
 
 **Source code / report bugs / help develop:** https://github.com/Vladtheosis/RevivalSync
 
+# 1.8.2 — carrying, doors, grenades, drones
+
+- **Carried valuables no longer break on the host from Host Assist itself.** Two causes, both
+  fixed: the host's invisible "pusher" that walks with every player kept bumping what you
+  carry, and the game scored the host's own steering corrections as impacts. Real hits still
+  count exactly as before.
+- **Carts no longer rip doors off their hinges.** A door already open on your screen could
+  still be shut on the host, and the host forced the cart straight through it; a broken-off
+  door is then deleted by the game on its next hard hit (the "disappearing doors"). When the
+  host's copy is blocked, it now pushes like a normal grab instead of ramming.
+- **Grenades and drones now use Host Assist**: a thrown grenade or drone lands where you threw
+  it on everyone's screen. A switched-on drone stays instant in your hand; once you let go
+  the host takes it, since only the host can make it hover. Other items (mines, staffs,
+  tracker, ladder...) aim or push themselves and stay with the host.
+- Both sides need 1.8.2.
+
 # 1.8.1 — playtest fixes
 
 - **Running while carrying a valuable no longer damages it.** On the host, the item you
@@ -19,21 +35,9 @@
   snake-in-a-can, bird cage, zero-gravity crystal, love potion, explosive tower dynamite,
   scale and wizard crystal: they spray, hurt or affect players near them, and the host keeps
   doing that on its copy, which now stays right where you hold it. Plus the energy crystal
-  chunk.
-- **Grenades and drones now use Host Assist**: a thrown grenade or drone lands where you threw
-  it on everyone's screen. A switched-on drone stays instant in your hand; once you let go
-  the host takes it, since only the host can make it hover. Other items (mines, staffs,
-  tracker, ladder...) aim or push themselves and stay with the host.
-- **Carried valuables no longer break on the host from Host Assist itself.** Two causes, both
-  fixed: the host's invisible "pusher" that walks with every player kept bumping what you
-  carry, and the game scored the host's own steering corrections as impacts. Real hits still
-  count exactly as before.
-- **Carts no longer rip doors off their hinges.** A door already open on your screen could
-  still be shut on the host, and the host forced the cart straight through it; a broken-off
-  door is then deleted by the game on its next hard hit (the "disappearing doors"). When the
-  host's copy is blocked, it now pushes like a normal grab instead of ramming. Fixed the other way: a few self-moving objects
-  (larva, mine cart, rockslide rocks, the museum robot and others) were being sent to the
-  host by mistake and now stay with the host as they should.
+  chunk. Fixed the other way: a few self-moving objects (larva, mine cart, rockslide rocks,
+  the museum robot and others) were being sent to the host by mistake and now stay with the
+  host as they should.
 - **Switching a drone on in your hand no longer yanks it back.** It stays instant until
   it actually locks onto something; only then does the host take over.
 - Untouched doors and hinges no longer flicker open and shut on your screen.

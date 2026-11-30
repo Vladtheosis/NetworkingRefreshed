@@ -1443,7 +1443,7 @@ mapping is by name. Description: dropped "CartSpeedSync auto-disabled" (README k
   pack, revive item, valuable box) orient/push themselves - streaming them would need the
   Instant Weapons approach (run the game's pose code for the held item locally).
 
-### 1.8.1 playtest #2 (2026-11-30 22:36, both on 1.8.1)
+## 1.8.2 - playtest #2 of 1.8.1 (2026-11-30 22:36): pusher, self-impacts, door rams, grenades, drones
 - DISAPPEARING DOORS, solved: [hinge] "Wizard Door Double (1) broke on the host" at 18:38:46
   while the CLIENT pushed a Host-Assisted cart through it (door "opened locally ahead of the
   host" 1s earlier). The host drives the cart by SETTING velocity every tick = infinite-mass
