@@ -129,7 +129,7 @@ namespace RevivalSync
             if (!Chainloader.PluginInfos.ContainsKey(id)) return;
             Harmony.UnpatchID(id);
             Plugin.Log.LogWarning("[compat] CartSpeedSync is not supported and has been switched off: it speeds up " +
-                "your copy of a cart past the host's, which makes held carts drift and fling loot. RevivalSync " +
+                "your copy of a cart past the host's, which makes held carts drift and fling loot. NetworkingRefreshed " +
                 "already makes carts instant. You can uninstall CartSpeedSync.");
         }
 

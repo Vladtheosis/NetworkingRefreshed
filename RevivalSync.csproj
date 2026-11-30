@@ -6,9 +6,9 @@
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
     <LangVersion>9.0</LangVersion>
-    <AssemblyName>RevivalSync</AssemblyName>
+    <AssemblyName>NetworkingRefreshed</AssemblyName>
     <RootNamespace>RevivalSync</RootNamespace>
-    <Version>1.8.3</Version>
+    <Version>1.9.0</Version>
     <Authors>Revival</Authors>
     <Company>Revival</Company>
     <Copyright>Revival</Copyright>

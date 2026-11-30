@@ -1,4 +1,4 @@
-# Generates icon.png (256x256) for RevivalSync - dark R.E.P.O.-style look: a glowing red sync
+# Generates icon.png (256x256) for NetworkingRefreshed (formerly RevivalSync) - dark R.E.P.O.-style look: a glowing red sync
 # ring around a little robot head with glowing eyes. Drawn at 1024px and scaled down for
 # clean edges; the glow is a blurred copy of the bright parts (draw small, scale up).
 Add-Type -AssemblyName System.Drawing
@@ -101,7 +101,7 @@ $eyeW = 52.0; $eyeH = 104.0
 
 # ---------------- alternative centre: an "RS" monogram ----------------
 # second argument picks the centre: "head" (default) or the letters to draw, e.g. "rs"
-$mark = if ($args.Count -gt 1) { $args[1] } else { 'head' }
+$mark = if ($args.Count -gt 1) { $args[1] } else { 'nr' }
 $markW = 392.0
 function Get-MarkPath {
     $fam = [System.Drawing.FontFamily]::Families | Where-Object { $_.Name -eq 'Bahnschrift' } | Select-Object -First 1

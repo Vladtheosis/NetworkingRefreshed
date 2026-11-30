@@ -1,8 +1,8 @@
 {
-    "name": "RevivalSync",
-    "version_number": "1.8.3",
+    "name": "NetworkingRefreshed",
+    "version_number": "1.9.0",
     "website_url": "https://github.com/Vladtheosis/RevivalSync",
-    "description": "NetworkingReworked replacement: singleplayer-feel multiplayer for R.E.P.O. v0.5.0+. Made for every player to install (Host Assist). Still works if the host doesn't have it. Feature-complete; updates unlikely. By Revival.",
+    "description": "NetworkingReworked replacement (formerly RevivalSync): singleplayer-feel multiplayer for R.E.P.O. v0.5.0+. Made for every player to install (Host Assist). Still works if the host doesn't have it. Feature-complete; updates unlikely. By Revival.",
     "dependencies": [
         "BepInEx-BepInExPack-5.4.2100"
     ]

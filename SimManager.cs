@@ -1986,7 +1986,7 @@ namespace RevivalSync
                 {
                     if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(guid))
                     {
-                        Plugin.Log.LogWarning($"Conflicting mod '{guid}' is still installed! RevivalSync replaces it — " +
+                        Plugin.Log.LogWarning($"Conflicting mod '{guid}' is still installed! NetworkingRefreshed replaces it — " +
                                               "please uninstall/disable the old mod.");
                     }
                 }

@@ -1511,3 +1511,22 @@ fine, carts vs doors fine (a hard hit snaps the hinges = vanilla). Guns fine.
   re-asserts isMaster every tick, so taking the turret out hands the cart back cleanly.
 - Two RevivalSync folders in the profile (r2modman import + manual deploy); same DLL. Deploy
   now writes every Revival-RevivalSync* folder; user asked to remove the old entry.
+
+## 1.9.0 - renamed: RevivalSync -> NetworkingRefreshed (2026-12-01)
+Playtest of 1.8.3 (both on 1.8.3): orbs float, thrown orbs land together, the cart turret
+handoff works ("carries a cart cannon/laser" logged on hand-off and back), everything else
+fine. Still open: a door shot by the cart laser hangs. Client logged "[hinge] Hinge is being
+destroyed on the host - local joint dropped" 5s BEFORE the host's [gone] for it, so our copy
+already lets go; the hang is most likely the host's own dead door, still on its joint until
+the game deletes it. Revisit later (log PhysGrabObject.dead / playerGrabbing on the host).
+Arctic Fan: still "not streamed (Trap)" - it carries a bare Trap next to FanTrap. The author
+says it works right host-driven (pushes objects/players, syncs), so "Trap" is deliberately
+NOT streamable. The other streamableTraps entries may be moot for the same reason.
+RENAME: new Thunderstore package Revival/NetworkingRefreshed, version continues at 1.9.0 (a
+stray old RevivalSync DLL must lose BepInEx's version comparison - same GUID). GUID stays
+com.Revival.revivalsync (config file, other mods' conflict lists, no double load). DLL
+NetworkingRefreshed.dll, PluginName/log source NetworkingRefreshed, log folder
+BepInEx/NetworkingRefreshed-logs. Protocol property "rsync" unchanged, so 1.8.x and 1.9.0
+interoperate. redirect-RevivalSync/ = last RevivalSync 1.9.0 with no DLL, depending on
+Revival-NetworkingRefreshed-1.9.0 (upload NetworkingRefreshed first). update-package.ps1
+builds both zips. Repo folder and GitHub repo name unchanged for now.

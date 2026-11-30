@@ -307,6 +307,9 @@ namespace RevivalSync
         private static readonly HashSet<string> streamableTraps = new HashSet<string>
         {
             "FanTrap", "ClownTrap", "GrandfatherClockTrap", "TrapRadio", "TrapTV", "TrapGramophone", "MonkeyBox",
+            // NOT the bare base class "Trap": the Arctic Fan carries one next to its FanTrap, so
+            // it stays host-driven - which the author tested in 1.8.3 and found right (it pushes
+            // objects and players and syncs properly). Left that way on purpose.
         };
 
         // item scripts that leave the body alone while held or in flight (1.8.1 audit).
@@ -441,7 +444,7 @@ namespace RevivalSync
             if (hostSupports && !announcedClient)
             {
                 announcedClient = true;
-                Plugin.Log.LogInfo("[assist] the host has RevivalSync — Host Assist is on: what you hold is streamed to it.");
+                Plugin.Log.LogInfo("[assist] the host has NetworkingRefreshed — Host Assist is on: what you hold is streamed to it.");
             }
         }
 

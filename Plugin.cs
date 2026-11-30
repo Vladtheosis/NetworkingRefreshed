@@ -14,8 +14,8 @@ namespace RevivalSync
     public class Plugin : BaseUnityPlugin
     {
         public const string PluginGuid = "com.Revival.revivalsync";
-        public const string PluginName = "RevivalSync";
-        public const string PluginVersion = "1.8.3";
+        public const string PluginName = "NetworkingRefreshed";
+        public const string PluginVersion = "1.9.0";
 
         internal static ManualLogSource Log;
 
@@ -175,7 +175,7 @@ namespace RevivalSync
             InstantWeapons = Config.Bind("1. Main", "Instant Weapons (experimental)", false,
                 "Guns and melee weapons follow your hand instantly: the game's own aiming, " +
                 "turning and swinging runs on your side for the weapon you hold. With a host " +
-                "that also has RevivalSync (1.8+, Host Assist on), pistol, shotgun and tranq gun " +
+                "that also has NetworkingRefreshed (or RevivalSync 1.8+) with Host Assist on, pistol, shotgun and tranq gun " +
                 "shots fire the moment you press and hit what you aimed at; the host still checks " +
                 "every shot and applies the damage. OFF = weapons use the game's normal sync " +
                 "(always correct, but with the usual delay in your hand). Needs Instant Items " +
@@ -200,7 +200,7 @@ namespace RevivalSync
             // a NEW key (was "Host Assist (experimental)", default off): the old key's saved
             // "false" would otherwise keep it off for everyone who ever ran 1.5.x
             HostAssistEnabled = Config.Bind("1. Main", "Host Assist", true,
-                "Automatic: switches itself on whenever the host also has RevivalSync. What you " +
+                "Automatic: switches itself on whenever the host also has NetworkingRefreshed (or RevivalSync). What you " +
                 "hold is sent straight to the host, so the host's copy follows yours instead of " +
                 "trailing behind, and throws fly the same on every screen. With a host that does " +
                 "not have the mod nothing changes. When you host, it lets your friends' carts and " +
@@ -257,7 +257,7 @@ namespace RevivalSync
                 "Records everything the mod does into BepInEx/LogOutput.log. Turn this ON before " +
                 "reporting a bug and include that file with the report.");
             ResetToDefaults = Config.Bind("3. Debug", "Reset All Settings To Default", false,
-                "Turn this ON to put every RevivalSync setting back to its default. It switches " +
+                "Turn this ON to put every NetworkingRefreshed setting back to its default. It switches " +
                 "itself back OFF once done. (REPOConfig's own \"Reset To Default\" button does the " +
                 "same; its \"Revert\" button only undoes changes you have not saved yet.)");
             ResetToDefaults.SettingChanged += (_, __) => ResetAllSettings();
@@ -266,7 +266,7 @@ namespace RevivalSync
 
             if (!SimManager.InitAccessors())
             {
-                Log.LogError("RevivalSync could not find expected game internals (the game probably updated). " +
+                Log.LogError("NetworkingRefreshed could not find expected game internals (the game probably updated). " +
                              "The mod has disabled itself to avoid breaking your game.");
                 // actually off: since game v0.5.0 this component's Update/FixedUpdate DO run,
                 // so returning from Awake alone left the per-frame driver ticking
@@ -336,7 +336,7 @@ namespace RevivalSync
 
             if (patched == 0)
             {
-                Log.LogError("No patches could be applied — RevivalSync is inactive.");
+                Log.LogError("No patches could be applied — NetworkingRefreshed is inactive.");
                 enabled = false;
                 return;
             }
@@ -361,7 +361,7 @@ namespace RevivalSync
                 {
                     kv.Value.BoxedValue = kv.Value.DefaultValue;
                 }
-                Log.LogInfo("All RevivalSync settings were reset to their defaults.");
+                Log.LogInfo("All NetworkingRefreshed settings were reset to their defaults.");
             }
             finally
             {
@@ -411,7 +411,7 @@ namespace RevivalSync
 
                 if (sessionLogPath == null)
                 {
-                    string dir = Path.Combine(Paths.BepInExRootPath, "RevivalSync-logs");
+                    string dir = Path.Combine(Paths.BepInExRootPath, "NetworkingRefreshed-logs");
                     Directory.CreateDirectory(dir);
                     sessionLogPath = Path.Combine(dir, $"session-{DateTime.Now:yyyyMMdd-HHmmss}.log");
                     FileInfo[] files = new DirectoryInfo(dir).GetFiles("session-*.log");

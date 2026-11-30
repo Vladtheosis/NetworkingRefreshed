@@ -1,4 +1,7 @@
-# RevivalSync
+# NetworkingRefreshed
+
+*Formerly **RevivalSync** — same mod, new name. Your settings carry over; if you had RevivalSync,
+the RevivalSync package now just installs this one.*
 
 Made by **Revival**
 
@@ -28,7 +31,7 @@ and the release-state overwrite that makes throws fly clean. Thank you.
 
 ## Everyone installs it
 
-**RevivalSync is made for every player in the lobby to have it, host included.** Then
+**NetworkingRefreshed is made for every player in the lobby to have it, host included.** Then
 **Host Assist** switches itself on: what you hold is sent straight to the host, so the
 host's copy of your cart or loot follows yours instead of trailing a moment behind, a throw
 flies the same on every screen, and your gun shots land where you aimed. Nothing to set up —
@@ -39,7 +42,7 @@ it turns on when it sees the host has the mod. Everyone should be on the same ve
 items on your own screen; you just lose what Host Assist adds.
 
 **Status:** this is about as far as a client-side physics mod can take R.E.P.O.'s
-networking, so RevivalSync is considered feature-complete. Further updates are unlikely
+networking, so NetworkingRefreshed is considered feature-complete. Further updates are unlikely
 beyond fixes if a game update breaks it.
 
 ## What it does (works with unmodded hosts)
@@ -73,16 +76,16 @@ like vanilla; only the physics feel is local.
 
 ## Compatibility
 
-- **CartSpeedSync — not supported.** If it is installed, RevivalSync switches it off
-  automatically (it makes your copy of a held cart run ahead of the host's). RevivalSync
+- **CartSpeedSync — not supported.** If it is installed, NetworkingRefreshed switches it off
+  automatically (it makes your copy of a held cart run ahead of the host's). NetworkingRefreshed
   already gives you instant carts.
-- **REPO Fidelity — supported.** RevivalSync removes one REPO Fidelity performance shortcut
+- **REPO Fidelity — supported.** NetworkingRefreshed removes one REPO Fidelity performance shortcut
   that would otherwise disable Instant Cart Handle; the rest of REPO Fidelity is untouched.
 - **Self_Hosted_Photon — supported.** On game v0.5.0 its region page crashes (a removed
-  Steam login call); RevivalSync patches in the new call so hosting on your own Photon
-  server works. PhotonV4ServerVoiceFix needs nothing from RevivalSync.
+  Steam login call); NetworkingRefreshed patches in the new call so hosting on your own Photon
+  server works. PhotonV4ServerVoiceFix needs nothing from NetworkingRefreshed.
 - **REPOConfig / MenuLib** — use the REPOModding versions (REPOConfig 1.2.7+, MenuLib
-  2.6.0+), which work on game v0.5.0. The older nickklmao uploads do not. RevivalSync itself
+  2.6.0+), which work on game v0.5.0. The older nickklmao uploads do not. NetworkingRefreshed itself
   works fine without them — edit `BepInEx/config/com.Revival.revivalsync.cfg` instead.
 
 ## Known issues
@@ -113,6 +116,6 @@ Three sections:
 ## Install
 
 1. Install BepInEx (BepInExPack for R.E.P.O.).
-2. Drop `RevivalSync.dll` into `BepInEx/plugins`.
+2. Drop `NetworkingRefreshed.dll` into `BepInEx/plugins`.
 3. Remove NetworkingRevived, NetworkTweaksRevived, NetworkingReworked and REPONetworkTweaks
-   if you still have them — RevivalSync replaces all of them and will warn if they're present.
+   if you still have them — NetworkingRefreshed replaces all of them and will warn if they're present.
