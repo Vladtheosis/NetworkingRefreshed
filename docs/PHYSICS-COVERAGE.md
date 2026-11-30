@@ -129,6 +129,54 @@ cannot make it steer one either.
 verbose logging, each grab logs `[assist] <name>: streamed to the host` or `not streamed —
 the host drives it (<script>)`; check that plain loot says streamed.
 
+### Full audit of every item and valuable script (1.8.1, game build 2026-11-23)
+
+Method: every `Item*`, `*Valuable*`, `Trap` subclass and other script that holds a
+`PhysGrabObject` in the decompiled game was read for writes to the body (forces, velocity,
+mass/drag/torque overrides, `TurnXYZ`, grab overrides, teleports, kinematic). Prefabs were NOT
+read (no asset tooling here), so "which script sits on which valuable" is by name; a prefab
+carrying an extra script we did not expect would be caught by the name rule only if that
+script's name says `Valuable`/`Museum` or it is a `Trap`.
+
+**Streamed (Host Assist on):**
+- Plain valuables (only `ValuableObject` plumbing) and plain props.
+- Carts (small, medium) — `PhysGrabCart`.
+- Weapons, only with `Instant Weapons` on: guns (`ItemGun`: handgun, shotgun, tranq, stun gun,
+  revolver, laser — instant SHOTS only for the oneShot ones), melee (`ItemMelee`: sledge,
+  sword, bat, pan, whip (RequireComponent ItemMelee), inflatable hammer and stun baton
+  assumed — their scripts do not name ItemMelee, the prefabs could not be checked).
+- Sound/visual-only valuables: Pills, RattleSnake, Springs, SawBlade, ForeverCandle,
+  LevitationPotion, SmallPotion, DesertPopcornStand, Money, Map, UraniumScript.
+- Effect-on-break or holder-screen-only valuables (the host still owns impacts): EnemyValuable
+  (enemy orbs), SurplusValuable, PowerCrystal, Camera (stun flash on break), TeethBot,
+  DesertSnowGlobe, EyeOfOrpigox, CrystalBall, MusicalValuableLogic, SpiderPotion.
+
+**Instant on your screen, host on the old path (not streamed):**
+- Every other item (`ItemAttributes`): drones (all six, until locked on), orbs, grenades,
+  mines, health pack, staffs, leaf blower, shockwave, tracker, walkie-talkie, ladder, light,
+  duck bucket, equip cube, revive item, valuable box.
+- Traps and trap valuables: all `Trap` subclasses (BabyHead, Barrel, Blender, Gumball, IceSaw,
+  Milk, TrafficLight, Boombox, Car, Cocktail, Egg, HorseOnWheels, Plane, Tray, WizardBroom,
+  plus the level traps).
+- Valuables that move or orient themselves: WizardStaff (force), Flashlight / Lighter
+  (TurnXYZ hold pose), WizardTimeGlass (drag/torque), CauldronBox (grab release), CubeBall,
+  StarWand, MusicInstrument, ShootingCowboy, DesertGolfcart, ArcticSnowBike (forces),
+  CubeOfKnowledge, DesertExplosiveTower (grab point), ScreamDoll, Phone, MuseumPropMoneyHead
+  (jolts), plus the "unsure" list below. Each was confirmed to write to its own body.
+- Self-moving objects without "Valuable" in the name (were streamed by mistake until 1.8.1):
+  Larva, MineCart, RockSlideRock, CosmeticWorldObject, BotPhysicsController, MuseumMegaSemiBot.
+
+**Not touched at all (vanilla):** vehicles (`ItemVehicle`), cart cannon and cart laser
+(`ItemCartCannonMain`), upgrade orbs (`ItemUpgrade`), rubber duck, the Cleanup Crew's head,
+enemies, players' tumble bodies, and weapons with `Instant Weapons` off.
+
+**Unsure, left host-driven pending a decision:** FireExtinguisher, Flamethrower and Jackhammer
+(no body writes, but they spray / run hurt colliders while held), SnakeInACan (pops a hurt
+collider), BirdCage (host breaks it on its own), ZeroGravCrystal and LovePotion (affect nearby
+players), DesertEnergyCrystalChunk (break-time charge cloud), DesertExplosiveTowerDynamite (fuse
+RPC), Scale (weighs what sits on it, host-side) and WizardCrystal (effect when destroyed).
+None of these writes to its own body; streaming them is probably fine but untested.
+
 ---
 
 ## 5. Player-side: everything is a host round trip

@@ -430,8 +430,30 @@ namespace RevivalSync.Patches
             if (__instance == null || !PhotonNetwork.IsMasterClient || !Plugin.VerboseLogging.Value) return;
             Vector3 p = __instance.transform.position;
             float speed = __instance.rb != null ? __instance.rb.velocity.magnitude : 0f;
+            // who asked for it (a door can go through DestroyHinge from a hurt collider, an
+            // enemy, a broken-hinge impact...): the few game methods above this call
+            string by = "";
+            try
+            {
+                var frames = new System.Diagnostics.StackTrace(1, false).GetFrames();
+                var names = new List<string>();
+                if (frames != null)
+                {
+                    foreach (var f in frames)
+                    {
+                        MethodBase m = f.GetMethod();
+                        if (m == null || m.DeclaringType == null) continue;
+                        string t = m.DeclaringType.Name;
+                        if (t.Contains("DestroyLogPatch")) continue;
+                        names.Add(t + "." + m.Name);
+                        if (names.Count == 4) break;
+                    }
+                }
+                by = names.Count > 0 ? " via " + string.Join(" < ", names) : "";
+            }
+            catch { }
             Plugin.Log.LogInfo($"[gone] {__instance.name}: the game destroyed it at ({p.x:F1}, {p.y:F1}, {p.z:F1}), speed {speed:F1}" +
-                (p.y < -50f ? " — it fell out of the level" : ""));
+                (p.y < -50f ? " — it fell out of the level" : "") + by);
         }
     }
 

@@ -1403,3 +1403,25 @@ No host-side evidence, so DestroyLogPatch now logs "[gone] X: the game destroyed
 
 Also noted: "[snap] Item Drone Feather: host teleported it (dist=2998.6m)" is the game parking
 an object at AssetManager.physDisabledPosition (0,3000,0) - benign (e.g. put in inventory).
+
+CORRECTION + AUDIT (same 1.8.1, before release): the user says the DRONE survived - the
+ARCTIC DOOR vanished (both screens), and the other doors looked fine. A door goes away via
+PhysGrabHinge: a hard hit breaks the joint (OnJointBreak -> HingeBreakRPC, "broken"), and a
+broken hinge is destroyed on its next qualifying impact (ImpactDetector, isBrokenHinge ->
+DestroyObject); HurtColliders with physHingeDestroy/physDestroy (explosions, some enemies,
+some weapons) call DestroyHinge directly. Doors and drones are not streamed, so the host's
+side of that throw was vanilla. Our client never logged "[hinge] X broke on the host", which
+fits DestroyHinge more than a joint break, so not settled. [gone] now appends the calling
+game methods (StackTrace, 4 frames) to show which path did it.
+
+Full item/valuable audit -> docs/PHYSICS-COVERAGE.md "Full audit". Code changes from it:
+- plainTypes += EnemyValuable (enemy orbs), SurplusValuable, PowerCrystalValuable,
+  ValuableCamera, ValuableTeethBot, ValuableDesertSnowGlobe, ValuableEyeOfOrpigox,
+  CrystalBallValuable, MusicalValuableLogic, ValuableSpiderPotion (no body writes; effects on
+  break, which the host still detects, or on the holder's camera/voice/screen).
+- selfMovingTypes (host-driven): Larva, MineCart, RockSlideRock, CosmeticWorldObject,
+  BotPhysicsController - they write forces/velocity in host-only code but their names lack
+  "Valuable", so the name rule had been streaming them. "MuseumProp" prefix widened to
+  "Museum" (MuseumMegaSemiBot).
+LIMIT: prefabs were not read (no UnityPy/AssetRipper on this PC), so script-to-valuable
+mapping is by name. Description: dropped "CartSpeedSync auto-disabled" (README keeps it).

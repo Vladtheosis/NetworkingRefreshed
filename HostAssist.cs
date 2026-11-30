@@ -177,6 +177,19 @@ namespace RevivalSync
             "ValuablePills", "ValuableRattleSnake", "ValuableSprings", "ValuableSawBlade",
             "ValuableForeverCandle", "ValuableLevitationPotion", "ValuableSmallPotion",
             "ValuableDesertPopcornStand", "MoneyValuable", "MapValuable",
+            // full audit (1.8.1): only explode / sparkle / talk when they BREAK, which the host
+            // still detects itself (it keeps owning impacts), or only touch the holder's
+            // camera, voice or screen. EnemyValuable is the enemy orb — the most thrown loot.
+            "EnemyValuable", "SurplusValuable", "PowerCrystalValuable", "ValuableCamera",
+            "ValuableTeethBot", "ValuableDesertSnowGlobe", "ValuableEyeOfOrpigox",
+            "CrystalBallValuable", "MusicalValuableLogic", "ValuableSpiderPotion",
+        };
+
+        // grabbable objects that move themselves in host-only code but whose script name
+        // does not say "Valuable" (found by the 1.8.1 audit; streamed by mistake before)
+        private static readonly HashSet<string> selfMovingTypes = new HashSet<string>
+        {
+            "Larva", "MineCart", "RockSlideRock", "CosmeticWorldObject", "BotPhysicsController",
         };
 
         /// <summary>
@@ -208,7 +221,8 @@ namespace RevivalSync
                 string n = c.GetType().Name;
                 if (c is Trap) return n;
                 if (plainTypes.Contains(n)) continue;
-                if (n.Contains("Valuable") || n.StartsWith("MuseumProp")) return n;
+                if (selfMovingTypes.Contains(n)) return n;
+                if (n.Contains("Valuable") || n.StartsWith("Museum")) return n;
             }
             return null;
         }

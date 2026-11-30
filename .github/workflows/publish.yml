@@ -21,7 +21,7 @@ jobs:
           namespace: Revival # the Thunderstore 'team' to publish under
           name: RevivalSync
           # keep this identical to manifest.json's description — this is what shows on Thunderstore
-          description: 'NetworkingReworked replacement: singleplayer-feel multiplayer for R.E.P.O. v0.5.0+. Made for every player to install (Host Assist). Still works if the host doesn't have it. Feature-complete; updates unlikely. CartSpeedSync auto-disabled. By Revival.'
+          description: 'NetworkingReworked replacement: singleplayer-feel multiplayer for R.E.P.O. v0.5.0+. Made for every player to install (Host Assist). Still works if the host doesn't have it. Feature-complete; updates unlikely. By Revival.'
           token: ${{ secrets.TCLI_AUTH_TOKEN }}
           version: ${{ github.ref_name }} # tag name = package version
           community: repo
