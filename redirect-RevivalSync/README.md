@@ -1,6 +1,6 @@
 # RevivalSync is now NetworkingRefreshed
 
-Made by **Revival**
+Made by **Vladtheosis**
 
 RevivalSync has a new name: **NetworkingRefreshed**. It is the same mod.
 

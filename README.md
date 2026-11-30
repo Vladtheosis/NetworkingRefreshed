@@ -3,7 +3,7 @@
 *Formerly **RevivalSync** — same mod, new name. Your settings carry over; if you had RevivalSync,
 the RevivalSync package now just installs this one.*
 
-Made by **Revival**
+Made by **Vladtheosis**
 
 **Source code — help welcome:** https://github.com/Vladtheosis/NetworkingRefreshed
 (issues, bug reports with logs, and pull requests are all appreciated; see `DEVLOG.md` there

@@ -1,4 +1,4 @@
-*Made by Revival*
+*Made by Vladtheosis*
 
 **Source code / report bugs / help develop:** https://github.com/Vladtheosis/NetworkingRefreshed
 
