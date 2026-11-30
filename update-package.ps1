@@ -1,8 +1,8 @@
 # Builds the mod and refreshes the package/ folder (what gets published to Thunderstore),
 # then builds the upload-ready zips:
-#   bin/Revival-NetworkingRefreshed-<version>.zip  the mod
-#   bin/Revival-RevivalSync-<version>.zip          the old name's redirect package (no code,
-#                                                  it only depends on NetworkingRefreshed)
+#   bin/1-UPLOAD-FIRST_NetworkingRefreshed-<version>.zip   the mod (its own page)
+#   bin/2-UPLOAD-SECOND_RevivalSync-redirect-<version>.zip the old name's redirect package
+#                                                          (no code, depends on the mod)
 # Upload NetworkingRefreshed FIRST: Thunderstore refuses a package whose dependency does not
 # exist yet.
 $ErrorActionPreference = "Stop"
@@ -21,12 +21,14 @@ Write-Output "package/ refreshed"
 
 $version = (Get-Content "$PSScriptRoot\manifest.json" -Raw | ConvertFrom-Json).version_number
 
-function New-UploadZip($name, [string[]]$files) {
+function New-UploadZip($fileName, [string[]]$files) {
     $staging = "$PSScriptRoot\bin\zip-staging"
     if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
     New-Item -ItemType Directory -Force $staging | Out-Null
     Copy-Item $files $staging -Force
-    $zip = "$PSScriptRoot\bin\Revival-$name-$version.zip"
+    # the file name only labels the zip for whoever uploads it; Thunderstore takes the
+    # package name from manifest.json inside
+    $zip = "$PSScriptRoot\bin\$fileName"
     if (Test-Path $zip) { Remove-Item $zip -Force }
     Compress-Archive -Path "$staging\*" -DestinationPath $zip
     Remove-Item $staging -Recurse -Force
@@ -34,7 +36,7 @@ function New-UploadZip($name, [string[]]$files) {
 }
 
 # the mod (MANUAL upload on thunderstore.io: Develop > Upload Package)
-New-UploadZip "NetworkingRefreshed" @($dll, "$PSScriptRoot\README.md", "$PSScriptRoot\CHANGELOG.md", "$PSScriptRoot\manifest.json", "$PSScriptRoot\icon.png")
+New-UploadZip "1-UPLOAD-FIRST_NetworkingRefreshed-$version.zip" @($dll, "$PSScriptRoot\README.md", "$PSScriptRoot\CHANGELOG.md", "$PSScriptRoot\manifest.json", "$PSScriptRoot\icon.png")
 
 # the redirect: same version number, its manifest depends on this exact NetworkingRefreshed
 $redirect = "$PSScriptRoot\redirect-RevivalSync"
@@ -42,4 +44,4 @@ $rm = Get-Content "$redirect\manifest.json" -Raw | ConvertFrom-Json
 if ($rm.version_number -ne $version -or -not ($rm.dependencies -contains "Revival-NetworkingRefreshed-$version")) {
     throw "redirect-RevivalSync/manifest.json must be version $version and depend on Revival-NetworkingRefreshed-$version"
 }
-New-UploadZip "RevivalSync" @("$redirect\manifest.json", "$redirect\README.md", "$PSScriptRoot\icon.png")
+New-UploadZip "2-UPLOAD-SECOND_RevivalSync-redirect-$version.zip" @("$redirect\manifest.json", "$redirect\README.md", "$PSScriptRoot\icon.png")
