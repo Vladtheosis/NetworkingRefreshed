@@ -1641,3 +1641,29 @@ unknown. The watchdog now calls DestroyPhysGrabObject() itself. User: "not game 
 ignore for now" - this is the only door change.
 PhysMirror: hinges skipped on the host (40 doors carried drag/angular-drag overrides that
 clients never apply - wasted traffic every 2s).
+
+## 1.9.6 - shop items; code audit (2026-12-01)
+TEST (1.9.5, both logs): door fixed (host: "removing it now" then DestroyPhysGrabObject via
+DeadHingeDiagPatch, same frame). Drones OK. Report: crystal, landmine, shockwave mine, upgrades,
+health packs "kinda glitchy when thrown". Log: all were "not streamed - the host drives it"
+(ItemVolume, ItemHealthPack, ItemMine, ItemWalkieBox; enemy orbs EnemyValuableExplosion) ->
+our copy flew its own throw, the host its own (power crystal traj error max 2.48m).
+SHOP AUDIT (scripts read): ItemVolume, ItemWalkieBox, EnemyValuableExplosion: no body writes ->
+plain. ItemHealthPack: only the full-health reject pops it (host, toggled) -> plain. ItemMine:
+ItemMine.Update (host, not shop) multiplies a RELEASED mine's velocity by 0.15 -> replicated in
+LocalThrow; a switched-on mine arms/sticks and ItemMineStun flies at its target (host FixedUpdate)
+-> mineLive exemption (st.mine && toggled && !localGrab). Upgrades: HostDrivenReason now passes
+ItemUpgrade* (not *Logic), BUT CanSimulate still returns false for ItemUpgrade (the upgrade-theft
+guard: instant grab sets heldByLocalPlayer before the host arbitrates) - upgrades stay vanilla
+sync; decision left to the author.
+CODE AUDIT (SimManager, HostAssist, Patches, PhysMirror, Smoothing, GunShots read):
+(A) EndLocalGrab sent a reliable Released even when the object was exempt (drone/force effect/
+shared hold) -> host re-opened a follow for up to 0.35s against what was moving it. Now Abort.
+(B) ForceHandback sent nothing -> host followed stale samples until Stale. Now Abort.
+(C) cachedDrones refreshed only every 5s -> a drone bought/spawned mid-level had no target map,
+carry or fallback for up to 5s. Refreshed on registration (also orbs).
+(D) host: a late Held sample older than the release reset the entry ("picked up again") and
+threw the release path away. Now only a NEWER sample restarts a hold.
+Noted, not changed: CartAuthorityPatch DOES transpile OverrideTimersTick, so client-side
+Override* calls apply for simulated objects; PhysMirror's direct rb writes still win at physics
+time (the client tick's grabbed/ungrabbed drag reset runs in Update) - works as tested.

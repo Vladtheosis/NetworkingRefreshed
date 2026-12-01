@@ -290,7 +290,8 @@ namespace RevivalSync
             // full audit (1.8.1): only explode / sparkle / talk when they BREAK, which the host
             // still detects itself (it keeps owning impacts), or only touch the holder's
             // camera, voice or screen. EnemyValuable is the enemy orb — the most thrown loot.
-            "EnemyValuable", "SurplusValuable", "PowerCrystalValuable", "ValuableCamera",
+            "EnemyValuable", "EnemyValuableExplosion", // (1.9.6: just the explosion sound child)
+            "SurplusValuable", "PowerCrystalValuable", "ValuableCamera",
             "ValuableTeethBot", "ValuableDesertSnowGlobe", "ValuableEyeOfOrpigox",
             "CrystalBallValuable", "MusicalValuableLogic", "ValuableSpiderPotion",
             // spawned loot that sprays, hurts, weighs or affects nearby players while held
@@ -340,6 +341,14 @@ namespace RevivalSync
             "ItemOrbIndestructible", "ItemOrbHeal", "ItemOrbBattery",
             "ItemGrenade", "ItemGrenadeExplosive", "ItemGrenadeStun", "ItemGrenadeShockwave",
             "ItemGrenadeDuctTaped", "ItemGrenadeHuman",
+            // 1.9.6 shop audit: none of these touch the body while it is held or flying.
+            // ItemVolume: a size tag on every shop item (no code that moves anything).
+            // ItemHealthPack: only its "full health" reject pops it (host, while toggled).
+            // Mines: the host damps a released mine to 15% (replicated in LocalThrow) and runs a
+            // switched-on mine itself (arming, sticking, the stun mine's flight) - a switched-on
+            // mine out of our hand goes to the host (SimManager mine exemption).
+            "ItemVolume", "ItemHealthPack", "ItemWalkieBox", // the box only spawns the two walkies (host) when it leaves the shop
+            "ItemMine", "ItemMineExplosive", "ItemMineStun", "ItemMineTrigger", "ItemShockwave",
         };
 
         // grabbable objects that move themselves in host-only code but whose script name
@@ -380,7 +389,12 @@ namespace RevivalSync
                 {
                     if (c == null) continue;
                     string n = c.GetType().Name;
-                    if (n.StartsWith("Item") && !plainItemTypes.Contains(n)) return n;
+                    if (!n.StartsWith("Item") || plainItemTypes.Contains(n)) continue;
+                    // upgrades only change the local player's grab distance while held
+                    // (ItemUpgrade) and are used up on activation; "...Logic" scripts belong
+                    // to the player, not the item
+                    if (n.StartsWith("ItemUpgrade") && !n.EndsWith("Logic")) continue;
+                    return n;
                 }
                 return null;
             }
@@ -541,7 +555,9 @@ namespace RevivalSync
                     }
                 }
 
-                if (flags == Held && (e.released || e.hasFinal))
+                // (only a sample NEWER than what we have: a late one from before the release
+                // would otherwise throw the release and its path away - 1.9.6 audit)
+                if (flags == Held && (e.released || e.hasFinal) && (!e.hasStamp || unchecked(stamp - e.lastStamp) > 0))
                 {
                     // picked up again: a new hold, a new path
                     e.released = false;

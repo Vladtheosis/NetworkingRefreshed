@@ -15,7 +15,7 @@ namespace RevivalSync
     {
         public const string PluginGuid = "com.Revival.revivalsync";
         public const string PluginName = "NetworkingRefreshed";
-        public const string PluginVersion = "1.9.5";
+        public const string PluginVersion = "1.9.6";
 
         internal static ManualLogSource Log;
 

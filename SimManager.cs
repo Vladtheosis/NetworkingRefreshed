@@ -58,6 +58,8 @@ namespace RevivalSync
             public float farTimer;          // shadowed object stuck far from host: convergence backstop
             public ItemDrone droneSelf;     // this object IS a drone: host-owned only while flying
             public ItemToggle droneToggle;  // (toggled on = deployed = it moves itself)
+            public ItemMine mine;           // 1.9.6: switched on and out of our hand, the host runs it
+            public ItemToggle itemToggle;
             public float desyncTimer;       // how long we've been far from the host's copy while holding
             public float debugTimer;        // rate limit for verbose diagnostics
             public int ridingTick;          // == current tick when sitting inside a locally-held cart
@@ -481,10 +483,16 @@ namespace RevivalSync
                     || pgo.GetComponentInChildren<ItemMelee>(true) != null;
                 st.mirrorHeldRot = !st.weapon;
                 st.droneSelf = pgo.GetComponentInChildren<ItemDrone>(true);
+                st.mine = pgo.GetComponentInChildren<ItemMine>(true);
+                if (st.mine != null) st.itemToggle = pgo.GetComponentInChildren<ItemToggle>(true);
                 if (st.droneSelf != null)
                 {
                     st.droneToggle = pgo.GetComponentInChildren<ItemToggle>(true);
+                    // 1.9.6 audit: known at once, not at the next 5s sweep
+                    EnsureDroneAccessors();
+                    cachedDrones = UnityEngine.Object.FindObjectsByType<ItemDrone>(FindObjectsSortMode.None);
                 }
+                if (pgo.GetComponentInChildren<ItemOrb>(true) != null) RefreshOrbs();
             }
             if (!st.isHinge)
             {
@@ -598,8 +606,12 @@ namespace RevivalSync
             TrajBeginFlight(st);
             // Host Assist: tell the host we let go (the throw is already applied), then keep
             // streaming for a moment so its copy glides onto ours instead of jumping
-            HostAssist.ClientSend(st, HostAssist.Released, forceReliable: true);
-            st.assistTail = HostAssist.For(st) && !st.isHinge ? HostAssist.Tail : 0f;
+            // 1.9.6 audit: unless the host already owns it (drone/effect/shared hold) - a
+            // "released" sample then re-opened the host's follow for a moment and dragged its
+            // copy back toward our hand against whatever was moving it
+            if (st.droneExempt) HostAssist.ClientSend(st, HostAssist.Abort, true);
+            else HostAssist.ClientSend(st, HostAssist.Released, forceReliable: true);
+            st.assistTail = HostAssist.For(st) && !st.isHinge && !st.droneExempt ? HostAssist.Tail : 0f;
             st.awaitHostUntil = 0f;
             st.assistTailAge = 0f;
             st.assistStill = 0;
@@ -650,6 +662,9 @@ namespace RevivalSync
             try
             {
                 pgoThrow.Invoke(pgo, new object[] { player });
+                // 1.9.6: ItemMine.Update (host) cuts a released mine's speed to 15% outside the
+                // shop - our copy used to fly the full throw while the host's dropped short
+                if (st.mine != null && !SemiFunc.RunIsShop()) st.rb.velocity *= 0.15f;
                 if (Plugin.VerboseLogging.Value)
                 {
                     Plugin.Log.LogInfo($"[throw] {pgo.name} vel={st.rb.velocity.magnitude:F1}");
@@ -1095,6 +1110,10 @@ namespace RevivalSync
                 // by others already behave.
                 bool othersHold = !st.isHinge && !st.localGrab && st.cart == null && HeldByAnotherPlayer(st);
                 droneOnly |= othersHold;
+                // 1.9.6: a switched-on mine arms, sticks and (stun mine) flies at its target in
+                // host-only code - out of our hand it is the host's
+                bool mineLive = st.mine != null && !st.localGrab && st.itemToggle != null && st.itemToggle.toggleState;
+                droneOnly |= mineLive;
                 if (droneOnly != st.droneExempt)
                 {
                     st.droneExempt = droneOnly;
@@ -1124,6 +1143,8 @@ namespace RevivalSync
                                 ? $"[drone] {st.pgo.name}: another player holds it too — normal shared physics until one lets go"
                             : othersHold
                                 ? $"[drone] {st.pgo.name}: another player is carrying it — showing the host's copy until they let go"
+                            : mineLive
+                                ? $"[drone] {st.pgo.name}: a switched-on mine — the host runs it"
                             : turretRide
                                 ? $"[drone] {st.pgo.name}: carries a cart cannon/laser — normal sync until it is taken out"
                                 : forceTargets.Contains(st.pgo)
@@ -1928,6 +1949,8 @@ namespace RevivalSync
             st.postThrowTimer = 0f;
             pgoIsMaster(st.pgo) = false;
             handedBack.Add(st.pgo);
+            // 1.9.6 audit: the host was left following our last samples until they went stale
+            if (HostAssist.For(st)) HostAssist.ClientSend(st, HostAssist.Abort, true);
 
             if (Plugin.VerboseLogging.Value)
             {

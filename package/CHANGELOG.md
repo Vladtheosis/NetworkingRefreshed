@@ -2,7 +2,7 @@
 
 **Source code / report bugs / help develop:** https://github.com/Vladtheosis/NetworkingRefreshed
 
-# 1.9.5 — drones, orbs and effects work on what you hold; shared holds; laser doors
+# 1.9.6 — drones, orbs and effects work on what you hold; shop items; shared holds; laser doors
 
 - **Drones, orbs and item effects now work on loot you are holding.** The game only applies
   "lighter", "floaty" and "zero gravity" effects on the host, so the copy in your hands kept its
@@ -25,6 +25,13 @@
   see their copy smoothly, like the base game.
 - **A door the cart laser destroys disappears right away** instead of hanging in place. The
   host finishes removing it.
+- **Shop items are instant and land where the host has them:** health packs, the power
+  crystal, the walkie-talkie box, and mines. A thrown mine used to fly the whole throw on your
+  screen while the game drops it short; now it drops the same way. A switched-on mine is run by
+  the host (arming, sticking, the stun mine flying at its target). Enemy orbs are smoother too.
+- Fixed a few cases where the host kept moving an object toward your hand for a split second
+  after it stopped being yours (letting go of something a drone or another player was moving,
+  or when the mod handed a stuck object back).
 - Both sides should update (most of these fixes run on the host).
 
 # 1.9.1 — Instant Weapons for everyone
