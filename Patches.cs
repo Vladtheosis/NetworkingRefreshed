@@ -602,7 +602,22 @@ namespace RevivalSync.Patches
             // grabbedPhysGrabObject.dead) and copes with it vanishing, so the list can go
             if (grabbing != null) grabbing.Clear();
             if (!wasDead && det != null) det.DestroyObject(true, true);
-            // PhysGrabObject.Update now sees dead && no grabbers and deletes it, as for any object
+            // 1.9.5: and delete it outright. The 1.9.4 host log: "marked dead: True, grab entries:
+            // 0" — PhysGrabObject.Update still did not delete it for 29s, so waiting for the
+            // game's own delete step is not enough (cause unknown).
+            pgo.DestroyPhysGrabObject();
+        }
+    }
+
+    /// <summary>1.9.5, client: after the transform view (and our smoothing) moved a drone, a drone
+    /// attached to something we hold is redrawn relative to it (SimManager.CarryDrone).</summary>
+    [HarmonyPatch(typeof(PhotonTransformView), "Update")]
+    internal static class DroneCarryPatch
+    {
+        [HarmonyPriority(Priority.Last)]
+        private static void Postfix(PhotonTransformView __instance)
+        {
+            if (SimManager.Ready) SimManager.CarryDrone(__instance);
         }
     }
 

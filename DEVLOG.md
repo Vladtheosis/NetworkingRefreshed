@@ -1622,3 +1622,22 @@ FIX 3 forceTargets join the exemption EVEN WHILE HELD: torque drone targets, mag
 targets (forces/velocity writes, host-only) and SemiAffect targets (SemiAffectTrackPatch on
 Setup/SetupSingleplayer; drift forces, torque, bounce, forced grab release - host-only).
 Indestructible/battery/heal drones change no physics on the target: nothing needed.
+
+## 1.9.5 - carried drones; door deleted outright (2026-12-01)
+TEST (both logs, host on 1.9.4): drones work (physmirror lines: feather target "mass 4.00" =
+the host's real value; held drones get "no gravity"). NEW: the drone "goes through the valuable
+and damages it" - caused by the 1.9.4 drone<->target IgnoreCollision on the client: our copy
+passed straight through the drone, Host Assist replayed that path and rammed the host's drone
+(impacts on the host's valuable, break threshold scales with mass, which the feather lowers).
+FIX: no collision ignoring. CarryDrone (PTV.Update postfix, Priority.Last, after Smoothing):
+while WE hold a drone's target (target simulated, drone exempt), the drone is drawn at the host's
+RELATIVE pose (inverse(hostTargetRot) * (hostDronePos - hostTargetPos)) applied to our copy -
+both host poses are equally old, so the relative pose is current; our path now avoids the
+drone the way the host's does. Skipped when the drone is >4m away (flying back / teleporting).
+DOOR: host log "[gone] Hinge: told to be destroyed 0.8s ago ... marked dead: True,
+destroyDisable: False, grab entries: 0 - removing it now", then destroyed 29s later via
+PhysGrabObject.Update. So dead && no grabbers and the game's delete STILL did not run - cause
+unknown. The watchdog now calls DestroyPhysGrabObject() itself. User: "not game breaking,
+ignore for now" - this is the only door change.
+PhysMirror: hinges skipped on the host (40 doors carried drag/angular-drag overrides that
+clients never apply - wasted traffic every 2s).

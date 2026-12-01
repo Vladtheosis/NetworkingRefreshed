@@ -756,9 +756,10 @@ namespace RevivalSync
         internal static readonly List<SemiAffect> semiAffects = new List<SemiAffect>();
         private static AccessTools.FieldRef<SemiAffect, float> semiTimer;
         private static bool semiTimerTried;
-        // drone <-> its magnet target: no collisions between our copies (see SyncDroneIgnores)
-        private static readonly Dictionary<ItemDrone, PhysGrabObject> droneIgnored = new Dictionary<ItemDrone, PhysGrabObject>();
-        private static readonly List<ItemDrone> droneIgnoreDrop = new List<ItemDrone>();
+        // 1.9.5: a drone attached to something WE hold, drawn where the host has it relative to
+        // that object (drone view -> (drone state, held target state)); see CarryDrone
+        private static readonly Dictionary<PhotonTransformView, KeyValuePair<SimState, SimState>> droneCarry =
+            new Dictionary<PhotonTransformView, KeyValuePair<SimState, SimState>>();
 
         internal static void RefreshOrbs()
         {
@@ -865,7 +866,8 @@ namespace RevivalSync
             forceTargets.Clear();
             RebuildSemiAffectTargets();
             RebuildMagnetOrbTargets();
-            if (droneMagnetActive == null || cachedDrones == null) { SyncDroneIgnores(); return; }
+            droneCarry.Clear();
+            if (droneMagnetActive == null || cachedDrones == null) return;
             foreach (ItemDrone d in cachedDrones)
             {
                 if (d == null || !droneMagnetActive(d)) continue;
@@ -873,8 +875,46 @@ namespace RevivalSync
                 if (t == null) continue;
                 droneTargetMap[t] = d;
                 if (d.GetComponent<ItemDroneTorque>() != null) forceTargets.Add(t);
+                // carried drone: only while we hold the target and the drone itself is the host's
+                PhysGrabObject dp = d.GetComponent<PhysGrabObject>();
+                if (dp != null && states.TryGetValue(t, out SimState ts) && ts.localGrab && !ts.droneExempt
+                    && states.TryGetValue(dp, out SimState ds) && ds.droneExempt && ds.ptv != null
+                    && ds.hasHostState && ts.hasHostState)
+                {
+                    droneCarry[ds.ptv] = new KeyValuePair<SimState, SimState>(ds, ts);
+                }
             }
-            SyncDroneIgnores();
+        }
+
+        /// <summary>
+        /// 1.9.5, per frame after the transform view moved the drone: a drone attached to an
+        /// object WE hold is drawn where the host has it relative to that object, instead of at
+        /// the host's raw (one ping old) position. The host's drone and the host's copy of the
+        /// object are both one ping old, so their RELATIVE pose is current; applied to our copy
+        /// the drone rides along exactly like on the host. 1.9.4 tried ignoring collisions instead
+        /// — our copy then flew straight through the drone, the host replayed that path, rammed
+        /// its own drone and damaged the valuable ("goes through the valuable and damages it").
+        /// Before that, the lagging drone was an obstacle in our path ("the server rack keeps
+        /// hitting the feather drone").
+        /// </summary>
+        internal static void CarryDrone(PhotonTransformView ptv)
+        {
+            if (droneCarry.Count == 0 || ptv == null || !droneCarry.TryGetValue(ptv, out KeyValuePair<SimState, SimState> pair)) return;
+            SimState d = pair.Key, t = pair.Value;
+            if (d.rb == null || t.rb == null || !t.localGrab) return;
+            Quaternion inv = Quaternion.Inverse(t.hostRot);
+            Vector3 rel = inv * (d.hostPos - t.hostPos);
+            if (rel.sqrMagnitude > 16f) return; // drone flying back / teleporting: leave it to sync
+            Quaternion relRot = inv * d.hostRot;
+            Vector3 pos = t.rb.position + t.rb.rotation * rel;
+            Quaternion rot = t.rb.rotation * relRot;
+            d.rb.MovePosition(pos);
+            d.rb.MoveRotation(rot);
+            if (!d.rb.isKinematic)
+            {
+                d.rb.velocity = t.rb.velocity;
+                d.rb.angularVelocity = t.rb.angularVelocity;
+            }
         }
 
         private static void RebuildMagnetOrbTargets()
@@ -910,56 +950,6 @@ namespace RevivalSync
             }
         }
 
-        /// <summary>
-        /// 1.9.4: an active drone and the object it is attached to never collide on our side.
-        /// On the host the drone is slippery and simply gets shoved aside by its target ("for
-        /// the host the feather drone just moves away so it's smooth"); our copy of the drone
-        /// is the host's, a ping behind, so a target moving instantly in our hand rammed into
-        /// it ("the server rack keeps hitting the feather drone").
-        /// </summary>
-        private static void SyncDroneIgnores()
-        {
-            droneIgnoreDrop.Clear();
-            foreach (KeyValuePair<ItemDrone, PhysGrabObject> kv in droneIgnored)
-            {
-                ItemDrone d = kv.Key;
-                PhysGrabObject now = d != null && droneMagnetActive != null && droneMagnetActive(d) ? droneMagnetTarget(d) : null;
-                if (now != kv.Value) droneIgnoreDrop.Add(d);
-            }
-            foreach (ItemDrone d in droneIgnoreDrop)
-            {
-                if (droneIgnored.TryGetValue(d, out PhysGrabObject old)) SetDroneIgnore(d, old, false);
-                droneIgnored.Remove(d);
-            }
-            if (cachedDrones == null || droneMagnetActive == null) return;
-            foreach (ItemDrone d in cachedDrones)
-            {
-                if (d == null || !droneMagnetActive(d) || droneIgnored.ContainsKey(d)) continue;
-                PhysGrabObject t = droneMagnetTarget(d);
-                if (t == null || t.GetComponent<PlayerTumble>() != null) continue;
-                SetDroneIgnore(d, t, true);
-                droneIgnored[d] = t;
-                if (Plugin.VerboseLogging.Value)
-                {
-                    Plugin.Log.LogInfo($"[drone] {d.name} attached to {t.name}: no collisions between the two on our side");
-                }
-            }
-        }
-
-        private static void SetDroneIgnore(ItemDrone d, PhysGrabObject t, bool ignore)
-        {
-            if (d == null || t == null) return;
-            Collider[] a = d.GetComponentsInChildren<Collider>(true);
-            Collider[] b = t.GetComponentsInChildren<Collider>(true);
-            foreach (Collider ca in a)
-            {
-                if (ca == null || ca.isTrigger) continue;
-                foreach (Collider cb in b)
-                {
-                    if (cb != null && !cb.isTrigger) Physics.IgnoreCollision(ca, cb, ignore);
-                }
-            }
-        }
         private static bool wasClientInLobby;
         private static float lastTickFixedTime = -1f;
         private static bool tickMarker;

@@ -97,7 +97,7 @@ namespace RevivalSync
                 PhysGrabObject pgo = list[i];
                 if (pgo == null || pgo.rb == null) continue;
                 int id = ViewIdOf(pgo);
-                if (id == 0) continue;
+                if (id == 0) continue; // 0 also marks doors/cabinets: clients never apply them (hinge logic owns them)
                 byte f = 0;
                 if (tMass(pgo) > 0f) f |= FMass;
                 if (tDrag(pgo) > 0f) f |= FDrag;
@@ -142,10 +142,10 @@ namespace RevivalSync
 
         private static int ViewIdOf(PhysGrabObject pgo)
         {
-            if (viewIds.TryGetValue(pgo, out int id) && id != 0) return id;
+            if (viewIds.TryGetValue(pgo, out int id)) return id;
             if (viewIds.Count > 2048) viewIds.Clear();
             PhotonView v = pgo.GetComponent<PhotonView>();
-            id = v != null ? v.ViewID : 0;
+            id = v != null && pgo.GetComponent<PhysGrabHinge>() == null ? v.ViewID : 0;
             viewIds[pgo] = id;
             return id;
         }

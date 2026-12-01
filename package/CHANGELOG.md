@@ -2,7 +2,7 @@
 
 **Source code / report bugs / help develop:** https://github.com/Vladtheosis/NetworkingRefreshed
 
-# 1.9.4 — drones, orbs and effects work on what you hold; shared holds; laser doors
+# 1.9.5 — drones, orbs and effects work on what you hold; shared holds; laser doors
 
 - **Drones, orbs and item effects now work on loot you are holding.** The game only applies
   "lighter", "floaty" and "zero gravity" effects on the host, so the copy in your hands kept its
@@ -11,8 +11,9 @@
   and anything else that changes how an object moves feel the same for you as for the host.
   (Needs the host to have this version; with an older host the feather and zero-gravity
   drones are still handled on your side.)
-- **No more bumping into the drone you're carrying with.** Loot held under a drone no longer
-  rams into the drone on your screen.
+- **The drone stays attached to what you carry.** A drone helping you carry loot rides along
+  with it on your screen exactly where it is on the host's, instead of lagging behind, so the
+  loot no longer bumps into it, passes through it or gets damaged by it.
 - Effects that push or pull an object (torque drone, magnet orb, zero-gravity crystal, wizard
   staff, cauldron) hand it to the host's normal sync while they last, so the push looks right.
 - **Two players can hold the same cart, item or valuable again.** When a client and the host
