@@ -980,6 +980,16 @@ namespace RevivalSync
                 // object is the host's while the hold is shared; instant again once it isn't.
                 bool sharedHold = !st.isHinge && st.localGrab && HeldByAnotherPlayer(st);
                 droneOnly |= sharedHold;
+                // 1.9.3: HELD BY SOMEONE ELSE only. The host never flags a carried object
+                // kinematic (only hinges get KinematicClientForce), so our copy fell under its
+                // own gravity with no hand holding it up and the blend dragged it back to the
+                // host's (raised) pose every tick — a tall valuable lifted by the host "tries to
+                // go high but stays near the ground at the same time". Their hand only exists on
+                // the host: show the host's copy with the game's own smoothing, as vanilla does.
+                // Carts excluded — cargo rides our local basket (CarryCargo), and carts pushed
+                // by others already behave.
+                bool othersHold = !st.isHinge && !st.localGrab && st.cart == null && HeldByAnotherPlayer(st);
+                droneOnly |= othersHold;
                 if (droneOnly != st.droneExempt)
                 {
                     st.droneExempt = droneOnly;
@@ -1004,9 +1014,11 @@ namespace RevivalSync
                     if (Plugin.VerboseLogging.Value)
                     {
                         Plugin.Log.LogInfo(!droneOnly
-                            ? $"[drone] {st.pgo.name}: no drone, orb, cart turret or second holder any more — simulated again"
+                            ? $"[drone] {st.pgo.name}: no drone, orb, cart turret or other holder any more — simulated again"
                             : sharedHold
                                 ? $"[drone] {st.pgo.name}: another player holds it too — normal shared physics until one lets go"
+                            : othersHold
+                                ? $"[drone] {st.pgo.name}: another player is carrying it — showing the host's copy until they let go"
                             : turretRide
                                 ? $"[drone] {st.pgo.name}: carries a cart cannon/laser — normal sync until it is taken out"
                                 : $"[drone] {st.pgo.name}: a drone or orb drives it — the host has it until released");

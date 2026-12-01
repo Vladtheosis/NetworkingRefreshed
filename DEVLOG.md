@@ -1572,3 +1572,24 @@ overwritten; and the client simulates with only its own hand. FIX: (1) host: Fol
 localGrab && HeldByAnotherPlayer(st) joins the drone/orb/turret exemption -> vanilla sync,
 reliable Abort to the host; TickHeld re-asserts authority when it ends. Vanilla is correct
 for shared holds (the host sums every grab).
+
+## 1.9.3 - 1.9.2 test results; carried-by-others loot; door watchdog (2026-12-01)
+1.9.2 was a test build only (never uploaded); its CHANGELOG entry is folded into 1.9.3.
+TEST: shared cart hold now right ("first holder has priority, the second can also move it but
+less" = vanilla summed grabs). Lasered door STILL hung: client saw the hinge die 06:50:28.5 /
+06:50:42.7, host deleted 06:50:34.7 / 06:50:55.7 (clock offset ~0.3s) = 6s and 13s. The host
+logged NEITHER the stale-grab line nor the destroyDisable diag - both were gated on Verbose
+Logging, default OFF, so presumably off on the host. Cause still unproven. FIX: the dead-hinge
+diag is now a WATCHDOG, ungated: 0.75s after hinge.dead, if the door still exists, log marked
+dead / destroyDisable / every grab entry (actor, grabbing, holds), then clear playerGrabbing
+and, if not dead, ImpactDetector.DestroyObject(effects, forced: true). DestroyHinge was the
+game's explicit intent; real holders release a dead object by themselves (PhysGrabber checks
+grabbedPhysGrabObject.dead, and `(bool)` handles it vanishing). Prune log also ungated.
+NEW BUG: host lifts a tall valuable (Grandfather Clock) -> on the client it "tries to go high
+but stays near the ground at the same time"; client grabbing it too fixes it (= sharedHold ->
+vanilla). Cause: only hinges get KinematicClientForce, so a host-held object streams
+non-kinematic; TickShadowInner ran local gravity with no hand holding it up and the passive
+blend pulled it back toward the raised host pose each tick. FIX (client): othersHold =
+!isHinge && !localGrab && cart == null && HeldByAnotherPlayer(st) joins the exemption ->
+vanilla PTV smoothing while another player carries it; simulated again on release. Carts
+excluded (CarryCargo needs our cart copy; others pushing carts already looked fine).
