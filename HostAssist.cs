@@ -47,12 +47,14 @@ namespace RevivalSync
         // the build); 2 = 1.6.0: on by default, weapons streamed, scripted objects not;
         // 3 = 1.6.1: the host follows a release until the object rests (was 0.6s);
         // 4 = 1.7.0: time-stamped stream, buffered replay, exact final pose;
-        // 5 = 1.8.0: also takes shooter-side gun shots (GunShots, event 189).
+        // 5 = 1.8.0: also takes shooter-side gun shots (GunShots, event 189);
+        // 6 = 1.9.4: shares its physics overrides (PhysMirror, event 190).
         // A client streams to a host speaking at least StreamProtocol, and fires its own shots
         // only with a host speaking ShotProtocol.
-        private const int Protocol = 5;
+        private const int Protocol = 6;
         private const int StreamProtocol = 4;
         private const int ShotProtocol = 5;
+        private const int MirrorProtocol = 6;
 
         private static int ProtocolOf(Player p)
         {
@@ -402,9 +404,12 @@ namespace RevivalSync
         private static float nextPropCheck;
         private static bool hostSupports;
         private static bool hostShots;
+        private static bool hostMirror;
+        /// <summary>The host sends its physics overrides (PhysMirror) — no local drone fallback needed.</summary>
+        internal static bool HostMirrors => hostMirror;
         private static bool announcedHost, announcedClient;
 
-        private static bool On => Plugin.HostAssistEnabled != null && Plugin.HostAssistEnabled.Value;
+        internal static bool On => Plugin.HostAssistEnabled != null && Plugin.HostAssistEnabled.Value;
 
         /// <summary>Client: the host will take our own gun shots (GunShots).</summary>
         internal static bool ShotsActive => On && hostShots;
@@ -440,6 +445,7 @@ namespace RevivalSync
             nextPropCheck = Time.unscaledTime + 2f;
             hostSupports = false;
             hostShots = false;
+            hostMirror = false;
             if (!PhotonNetwork.InRoom) return;
             // Advertise what we speak — and 0 when switched off, so nobody keeps treating a
             // host that turned it off as one that follows them.
@@ -453,6 +459,7 @@ namespace RevivalSync
             Player host = PhotonNetwork.MasterClient;
             hostSupports = host != null && !host.IsLocal && ProtocolOf(host) >= StreamProtocol;
             hostShots = hostSupports && ProtocolOf(host) >= ShotProtocol;
+            hostMirror = hostSupports && ProtocolOf(host) >= MirrorProtocol;
             if (hostSupports && !announcedClient)
             {
                 announcedClient = true;
@@ -484,6 +491,12 @@ namespace RevivalSync
 
         private static void OnEvent(EventData ev)
         {
+            if (ev.Code == PhysMirror.EventCode)
+            {
+                try { PhysMirror.OnEvent(ev); }
+                catch (Exception ex) { if (Plugin.VerboseLogging.Value) Plugin.Log.LogWarning($"[physmirror] bad event: {ex.Message}"); }
+                return;
+            }
             if (ev.Code == GunShots.EventCode)
             {
                 try { GunShots.OnShotEvent(ev); }
@@ -686,6 +699,7 @@ namespace RevivalSync
         /// <summary>Host, every physics tick: move each streamed object along its holder's path.</summary>
         internal static void HostTick()
         {
+            PhysMirror.HostTick();
             if (entries.Count == 0) return;
             if (!On || !PhotonNetwork.IsMasterClient)
             {

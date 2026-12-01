@@ -48,6 +48,13 @@ namespace RevivalSync
             public bool hostDriven;         // Host Assist: scripted object, the host must keep driving it
             public string hostDrivenWhy;    // (the script that makes it so, for the log)
             public bool droneExempt;        // magnet drone drives this object: vanilla sync until released
+            // 1.9.4 PhysMirror: the host's running physics overrides (PhysMirror.F* bits) and
+            // what our rigidbody had before we applied them
+            public byte hpF;
+            public float hpMass, hpDrag, hpAng;
+            public byte hpApplied;
+            public float origMass, origDrag, origAng;
+            public bool origGravity;
             public float farTimer;          // shadowed object stuck far from host: convergence backstop
             public ItemDrone droneSelf;     // this object IS a drone: host-owned only while flying
             public ItemToggle droneToggle;  // (toggled on = deployed = it moves itself)
@@ -740,6 +747,18 @@ namespace RevivalSync
         private static AccessTools.FieldRef<ItemOrb, List<PhysGrabObject>> orbAffected;
         private static bool orbAccessorTried;
         private static readonly HashSet<PhysGrabObject> orbTargets = new HashSet<PhysGrabObject>();
+        // 1.9.4: objects something PUSHES (forces / velocity writes, all host-only) - the torque
+        // drone, the magnet orb, and SemiAffect effects (zero-gravity crystal, wizard staff,
+        // cauldron, shopkeeper, mega semibot: drift forces, torque, bounce, forced release).
+        // Those forces exist only on the host's copy, so these go to vanilla sync even while
+        // we hold them; weight/drag/gravity changes need no handoff (PhysMirror).
+        private static readonly HashSet<PhysGrabObject> forceTargets = new HashSet<PhysGrabObject>();
+        internal static readonly List<SemiAffect> semiAffects = new List<SemiAffect>();
+        private static AccessTools.FieldRef<SemiAffect, float> semiTimer;
+        private static bool semiTimerTried;
+        // drone <-> its magnet target: no collisions between our copies (see SyncDroneIgnores)
+        private static readonly Dictionary<ItemDrone, PhysGrabObject> droneIgnored = new Dictionary<ItemDrone, PhysGrabObject>();
+        private static readonly List<ItemDrone> droneIgnoreDrop = new List<ItemDrone>();
 
         internal static void RefreshOrbs()
         {
@@ -843,12 +862,102 @@ namespace RevivalSync
             RebuildOrbTargets();
             RebuildTurretCarts();
             droneTargetMap.Clear();
-            if (droneMagnetActive == null || cachedDrones == null) return;
+            forceTargets.Clear();
+            RebuildSemiAffectTargets();
+            RebuildMagnetOrbTargets();
+            if (droneMagnetActive == null || cachedDrones == null) { SyncDroneIgnores(); return; }
             foreach (ItemDrone d in cachedDrones)
             {
                 if (d == null || !droneMagnetActive(d)) continue;
                 PhysGrabObject t = droneMagnetTarget(d);
-                if (t != null) droneTargetMap[t] = d;
+                if (t == null) continue;
+                droneTargetMap[t] = d;
+                if (d.GetComponent<ItemDroneTorque>() != null) forceTargets.Add(t);
+            }
+            SyncDroneIgnores();
+        }
+
+        private static void RebuildMagnetOrbTargets()
+        {
+            if (orbAffected == null || cachedOrbs == null) return;
+            foreach (ItemOrb o in cachedOrbs)
+            {
+                if (o == null || !o.itemActive || o.GetComponent<ItemOrbMagnet>() == null) continue;
+                List<PhysGrabObject> affected = orbAffected(o);
+                if (affected == null) continue;
+                PhysGrabObject self = o.GetComponent<PhysGrabObject>();
+                foreach (PhysGrabObject p in affected)
+                {
+                    if (p != null && p != self) forceTargets.Add(p);
+                }
+            }
+        }
+
+        private static void RebuildSemiAffectTargets()
+        {
+            if (semiAffects.Count == 0) return;
+            if (!semiTimerTried)
+            {
+                semiTimerTried = true;
+                try { semiTimer = AccessTools.FieldRefAccess<SemiAffect, float>("timer"); }
+                catch { semiTimer = null; }
+            }
+            for (int i = semiAffects.Count - 1; i >= 0; i--)
+            {
+                SemiAffect a = semiAffects[i];
+                if (a == null || (semiTimer != null && semiTimer(a) <= 0f)) { semiAffects.RemoveAt(i); continue; }
+                if (a.targetPhysGrabObject != null) forceTargets.Add(a.targetPhysGrabObject);
+            }
+        }
+
+        /// <summary>
+        /// 1.9.4: an active drone and the object it is attached to never collide on our side.
+        /// On the host the drone is slippery and simply gets shoved aside by its target ("for
+        /// the host the feather drone just moves away so it's smooth"); our copy of the drone
+        /// is the host's, a ping behind, so a target moving instantly in our hand rammed into
+        /// it ("the server rack keeps hitting the feather drone").
+        /// </summary>
+        private static void SyncDroneIgnores()
+        {
+            droneIgnoreDrop.Clear();
+            foreach (KeyValuePair<ItemDrone, PhysGrabObject> kv in droneIgnored)
+            {
+                ItemDrone d = kv.Key;
+                PhysGrabObject now = d != null && droneMagnetActive != null && droneMagnetActive(d) ? droneMagnetTarget(d) : null;
+                if (now != kv.Value) droneIgnoreDrop.Add(d);
+            }
+            foreach (ItemDrone d in droneIgnoreDrop)
+            {
+                if (droneIgnored.TryGetValue(d, out PhysGrabObject old)) SetDroneIgnore(d, old, false);
+                droneIgnored.Remove(d);
+            }
+            if (cachedDrones == null || droneMagnetActive == null) return;
+            foreach (ItemDrone d in cachedDrones)
+            {
+                if (d == null || !droneMagnetActive(d) || droneIgnored.ContainsKey(d)) continue;
+                PhysGrabObject t = droneMagnetTarget(d);
+                if (t == null || t.GetComponent<PlayerTumble>() != null) continue;
+                SetDroneIgnore(d, t, true);
+                droneIgnored[d] = t;
+                if (Plugin.VerboseLogging.Value)
+                {
+                    Plugin.Log.LogInfo($"[drone] {d.name} attached to {t.name}: no collisions between the two on our side");
+                }
+            }
+        }
+
+        private static void SetDroneIgnore(ItemDrone d, PhysGrabObject t, bool ignore)
+        {
+            if (d == null || t == null) return;
+            Collider[] a = d.GetComponentsInChildren<Collider>(true);
+            Collider[] b = t.GetComponentsInChildren<Collider>(true);
+            foreach (Collider ca in a)
+            {
+                if (ca == null || ca.isTrigger) continue;
+                foreach (Collider cb in b)
+                {
+                    if (cb != null && !cb.isTrigger) Physics.IgnoreCollision(ca, cb, ignore);
+                }
             }
         }
         private static bool wasClientInLobby;
@@ -951,6 +1060,11 @@ namespace RevivalSync
                     continue;
                 }
 
+                // 1.9.4: the host's weight / drag / gravity overrides on our copy (PhysMirror);
+                // without a 1.9.4 host, the feather and zero-gravity drones are replicated here
+                if (!HostAssist.HostMirrors) DroneFallbackParams(st);
+                ApplyHostParams(st);
+
                 // "ownership follows whoever provides the motion": a magnet drone drives
                 // this object, so the host owns it — UNLESS the local player is also
                 // holding it (that is the feather drone's whole purpose: helping a player
@@ -970,7 +1084,8 @@ namespace RevivalSync
                 bool droneOnly = (st.droneSelf != null && st.droneToggle != null && st.droneToggle.toggleState
                         && (!st.localGrab || st.droneSelf.currentState == ItemDrone.State.BeamDeployed || st.droneSelf.currentState == ItemDrone.State.Attached))
                     || (!st.localGrab && droneTargetMap.Count > 0 && droneTargetMap.ContainsKey(st.pgo))
-                    || (!st.localGrab && orbTargets.Count > 0 && orbTargets.Contains(st.pgo));
+                    || (!st.localGrab && orbTargets.Count > 0 && orbTargets.Contains(st.pgo))
+                    || (forceTargets.Count > 0 && forceTargets.Contains(st.pgo));
                 bool turretRide = st.cart != null && turretCarts.Count > 0 && turretCarts.Contains(st.cart);
                 droneOnly |= turretRide;
                 // 1.9.2: SHARED HOLD — we and another player hold it at once. Our copy only
@@ -1021,7 +1136,9 @@ namespace RevivalSync
                                 ? $"[drone] {st.pgo.name}: another player is carrying it — showing the host's copy until they let go"
                             : turretRide
                                 ? $"[drone] {st.pgo.name}: carries a cart cannon/laser — normal sync until it is taken out"
-                                : $"[drone] {st.pgo.name}: a drone or orb drives it — the host has it until released");
+                                : forceTargets.Contains(st.pgo)
+                                    ? $"[drone] {st.pgo.name}: a torque drone, magnet orb or crystal/staff effect pushes it - the host has it while that lasts"
+                                    : $"[drone] {st.pgo.name}: a drone or orb drives it — the host has it until released");
                     }
                 }
                 if (st.droneExempt)
@@ -1097,16 +1214,9 @@ namespace RevivalSync
                 DriveHeldCart(st, grabber);
             }
 
-            // a magnet drone is helping carry this held object: replicate the feather
-            // physics the host applies to its copy (ItemDroneFeather's target values) —
-            // otherwise we simulate it at full weight and it feels immovable
-            if (droneTargetMap.Count > 0 && droneTargetMap.TryGetValue(st.pgo, out ItemDrone helper)
-                && helper != null && helper.GetComponent<ItemDroneFeather>() != null)
-            {
-                st.pgo.OverrideMass(0.5f);
-                st.pgo.OverrideDrag(1f);
-                st.pgo.OverrideAngularDrag(5f);
-            }
+            // (a feather drone helping carry it: the weight comes from PhysMirror since 1.9.4 -
+            // the OverrideMass calls that used to be here never did anything on a client, which
+            // is why the Arctic Science Station stayed full weight under a feather drone)
 
             // NOTE: hostKinematic is deliberately ignored while held — the game force-flags
             // grabbed/hinged objects "kinematic" for clients (KinematicClientForce), which
@@ -1402,6 +1512,97 @@ namespace RevivalSync
                 return;
             }
             if (st.postThrowTimer < 0.1f) st.postThrowTimer = 0.1f;
+        }
+
+        /// <summary>PhysMirror (client): the host's override batch for one object.</summary>
+        internal static void SetHostParams(PhysGrabObject pgo, byte f, float mass, float drag, float ang)
+        {
+            if (pgo == null || !states.TryGetValue(pgo, out SimState st)) return;
+            if (Plugin.VerboseLogging.Value && (st.hpF == 0) != (f == 0))
+            {
+                Plugin.Log.LogInfo(f != 0
+                    ? $"[physmirror] {pgo.name}: host override on -" +
+                      ((f & PhysMirror.FMass) != 0 ? $" mass {mass:F2}" : "") +
+                      ((f & PhysMirror.FDrag) != 0 ? $" drag {drag:F2}" : "") +
+                      ((f & PhysMirror.FAngDrag) != 0 ? $" angular drag {ang:F2}" : "") +
+                      ((f & PhysMirror.FNoGravity) != 0 ? " no gravity" : "")
+                    : $"[physmirror] {pgo.name}: host override off");
+            }
+            st.hpF = f;
+            st.hpMass = mass;
+            st.hpDrag = drag;
+            st.hpAng = ang;
+        }
+
+        /// <summary>Without a 1.9.4 host nobody tells us about overrides: replicate the two
+        /// drones that change a target's weight/gravity (values from ItemDroneFeather /
+        /// ItemDroneZeroGravity; a drone's magnet target is known on every machine).</summary>
+        private static void DroneFallbackParams(SimState st)
+        {
+            st.hpF = 0;
+            if (droneTargetMap.Count == 0 || !droneTargetMap.TryGetValue(st.pgo, out ItemDrone d) || d == null) return;
+            if (d.GetComponent<ItemDroneFeather>() != null)
+            {
+                st.hpF = PhysMirror.FMass | PhysMirror.FDrag | PhysMirror.FAngDrag;
+                st.hpMass = 1f; st.hpDrag = 1f; st.hpAng = 5f;
+            }
+            else if (d.GetComponent<ItemDroneZeroGravity>() != null)
+            {
+                st.hpF = PhysMirror.FDrag | PhysMirror.FAngDrag | PhysMirror.FNoGravity;
+                st.hpDrag = 0.1f; st.hpAng = 0.1f;
+            }
+        }
+
+        /// <summary>Write the wanted override fields to our rigidbody, remember what each field
+        /// was before, and put it back when that override ends. Doors are left alone (their
+        /// local joint and hinge logic own them).</summary>
+        private static void ApplyHostParams(SimState st)
+        {
+            Rigidbody rb = st.rb;
+            if (rb == null) return;
+            // carts: their own steering overrides the mass (PhysGrabCart.CartMassOverride) and our
+            // instant cart is tuned without it; weapons: the gun/melee scripts' angular drag is
+            // replaced by our own orientation steering (ApplyHeldOrientation) — both already feel
+            // right, so they keep everything except a drone's weight/gravity on a weapon
+            byte want = st.isHinge || st.cart != null ? (byte)0 : st.hpF;
+            if (st.weapon) want &= unchecked((byte)~PhysMirror.FAngDrag);
+            if (want == 0 && st.hpApplied == 0) return;
+            if ((want & PhysMirror.FMass) != 0)
+            {
+                if ((st.hpApplied & PhysMirror.FMass) == 0) { st.origMass = rb.mass; st.hpApplied |= PhysMirror.FMass; }
+                rb.mass = st.hpMass;
+            }
+            else if ((st.hpApplied & PhysMirror.FMass) != 0)
+            {
+                rb.mass = st.origMass; st.hpApplied &= unchecked((byte)~PhysMirror.FMass);
+            }
+            if ((want & PhysMirror.FDrag) != 0)
+            {
+                if ((st.hpApplied & PhysMirror.FDrag) == 0) { st.origDrag = rb.linearDamping; st.hpApplied |= PhysMirror.FDrag; }
+                rb.linearDamping = st.hpDrag;
+            }
+            else if ((st.hpApplied & PhysMirror.FDrag) != 0)
+            {
+                rb.linearDamping = st.origDrag; st.hpApplied &= unchecked((byte)~PhysMirror.FDrag);
+            }
+            if ((want & PhysMirror.FAngDrag) != 0)
+            {
+                if ((st.hpApplied & PhysMirror.FAngDrag) == 0) { st.origAng = rb.angularDamping; st.hpApplied |= PhysMirror.FAngDrag; }
+                rb.angularDamping = st.hpAng;
+            }
+            else if ((st.hpApplied & PhysMirror.FAngDrag) != 0)
+            {
+                rb.angularDamping = st.origAng; st.hpApplied &= unchecked((byte)~PhysMirror.FAngDrag);
+            }
+            if ((want & PhysMirror.FNoGravity) != 0)
+            {
+                if ((st.hpApplied & PhysMirror.FNoGravity) == 0) { st.origGravity = rb.useGravity; st.hpApplied |= PhysMirror.FNoGravity; }
+                rb.useGravity = false;
+            }
+            else if ((st.hpApplied & PhysMirror.FNoGravity) != 0)
+            {
+                rb.useGravity = st.origGravity; st.hpApplied &= unchecked((byte)~PhysMirror.FNoGravity);
+            }
         }
 
         private static bool HeldByAnotherPlayer(SimState st)
@@ -1830,6 +2031,8 @@ namespace RevivalSync
         /// <summary>Hand control back to PhotonTransformView without a visible snap.</summary>
         private static void Restore(SimState st)
         {
+            st.hpF = 0;
+            ApplyHostParams(st);
             SeedPtvFields(st);
             HardRemove(st);
         }

@@ -2,19 +2,29 @@
 
 **Source code / report bugs / help develop:** https://github.com/Vladtheosis/NetworkingRefreshed
 
-# 1.9.3 — shared holds, carried loot, doors destroyed by the cart laser
+# 1.9.4 — drones, orbs and effects work on what you hold; shared holds; laser doors
 
+- **Drones, orbs and item effects now work on loot you are holding.** The game only applies
+  "lighter", "floaty" and "zero gravity" effects on the host, so the copy in your hands kept its
+  full weight: a feather drone did nothing for the Arctic Science Station. The host now tells
+  your game about every such effect, so feather and zero-gravity drones and orbs, crystals,
+  and anything else that changes how an object moves feel the same for you as for the host.
+  (Needs the host to have this version; with an older host the feather and zero-gravity
+  drones are still handled on your side.)
+- **No more bumping into the drone you're carrying with.** Loot held under a drone no longer
+  rams into the drone on your screen.
+- Effects that push or pull an object (torque drone, magnet orb, zero-gravity crystal, wizard
+  staff, cauldron) hand it to the host's normal sync while they last, so the push looks right.
 - **Two players can hold the same cart, item or valuable again.** When a client and the host
-  (or anyone else) held it together, the client always won and the host couldn't move it:
-  the host was copying the client's movement and ignoring its own pull. While a hold is
-  shared, the object now uses the game's normal physics, which adds everyone's pull
-  together; as soon as only one player holds it, it is instant again.
+  (or anyone else) held it together, the client always won and the host couldn't move it.
+  While a hold is shared, the object uses the game's normal physics, which adds everyone's
+  pull together; as soon as only one player holds it, it is instant again.
 - **Loot someone else is carrying no longer freaks out on your screen.** A tall valuable
-  lifted by another player kept trying to fall and snap back up at the same time; while
-  another player carries something, you now see their copy smoothly, like the base game.
-- **A door the cart laser destroys disappears right away** instead of hanging in place for
-  several seconds or until someone touches it. The host now finishes removing it.
-- Both sides should update (the door and shared-hold fixes run on the host).
+  lifted by another player kept trying to fall and snap back up at the same time; you now
+  see their copy smoothly, like the base game.
+- **A door the cart laser destroys disappears right away** instead of hanging in place. The
+  host finishes removing it.
+- Both sides should update (most of these fixes run on the host).
 
 # 1.9.1 — Instant Weapons for everyone
 

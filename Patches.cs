@@ -607,6 +607,31 @@ namespace RevivalSync.Patches
     }
 
     /// <summary>
+    /// 1.9.4, client: remember every SemiAffect effect (zero-gravity crystal, wizard staff,
+    /// cauldron, shopkeeper, mega semibot). Their forces and forced releases run on the host
+    /// only, so the object they act on goes to vanilla sync while the effect lasts
+    /// (SimManager forceTargets). Setup runs on every machine (networked), SetupSingleplayer
+    /// covers the local path.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class SemiAffectTrackPatch
+    {
+        [HarmonyPatch(typeof(SemiAffect), nameof(SemiAffect.Setup))]
+        [HarmonyPostfix]
+        private static void AfterSetup(SemiAffect __instance) => Track(__instance);
+
+        [HarmonyPatch(typeof(SemiAffect), nameof(SemiAffect.SetupSingleplayer))]
+        [HarmonyPostfix]
+        private static void AfterSetupSingle(SemiAffect __instance) => Track(__instance);
+
+        private static void Track(SemiAffect a)
+        {
+            if (a == null || a.targetPhysGrabObject == null || PhotonNetwork.IsMasterClient) return;
+            if (!SimManager.semiAffects.Contains(a)) SimManager.semiAffects.Add(a);
+        }
+    }
+
+    /// <summary>
     /// Instant door opening. The hinge logic we run locally calls OpenImpulse / CloseImpulse
     /// when it decides a door opens or shuts, but on a client those only do something on
     /// the host — and the "closed" flag they control is what pins a shut door in place.

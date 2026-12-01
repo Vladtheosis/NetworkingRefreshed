@@ -1593,3 +1593,32 @@ blend pulled it back toward the raised host pose each tick. FIX (client): others
 !isHinge && !localGrab && cart == null && HeldByAnotherPlayer(st) joins the exemption ->
 vanilla PTV smoothing while another player carries it; simulated again on release. Carts
 excluded (CarryCargo needs our cart copy; others pushing carts already looked fine).
+
+## 1.9.4 - PhysMirror: host physics overrides on client copies (2026-12-01)
+1.9.3 also never uploaded; CHANGELOG folds 1.9.2-1.9.4 into one 1.9.4 entry.
+TEST (client log only): lasered Arctic Doors removed 10-35s late (registered count drops on
+the client) although the 1.9.3 watchdog removes them 0.75s after hinge.dead -> the host PC was
+very likely NOT on 1.9.3. Need the HOST log with "1.9.4 loaded" before touching doors again.
+FEATHER DRONE on the Arctic Science Station did nothing; server rack "kept hitting the feather
+drone" (host: drone just slides away). ROOT CAUSE (applies to everything): PhysGrabObject.
+OverrideTimersTick applies mass/drag/angular drag/zero gravity to the rigidbody ONLY on the
+master (returns before that block on clients), and nearly every caller is master-gated too.
+So the client-side OverrideMass(0.5) feather replication in TickHeld never did anything (and
+the value was wrong: ItemDroneFeather gives targets mass 1, drag 1, angDrag 5; 0.5 is for a
+tumbling player). 133 override calls across 57 scripts (drones, orbs, SemiAffect crystals/
+staff/cauldron/shopkeeper, cube of knowledge, egg, broom, carts, guns, melee...).
+FIX 1 PhysMirror.cs (event 190, protocol 6): host scans RoundDirector.physGrabObjects every
+0.1s; objects with a running override timer (timerAlterMass/Drag/AngularDrag/ZeroGravity > 0)
+are sent with the effective rb values (changes only + full refresh every 2s, reliable, to
+Others). Client SimManager.SetHostParams -> ApplyHostParams each tick: writes only the flagged
+fields, saves the originals, restores per field when the override ends. Skipped: hinges and
+carts (CartMassOverride; our instant cart is tuned without it); weapons ignore angular drag
+(gun/melee scripts' angDrag 20 is replaced by ApplyHeldOrientation). Without a protocol-6 host:
+DroneFallbackParams replicates feather (mass 1/drag 1/angDrag 5) and zero-gravity (no gravity,
+drag .1/angDrag .1) drones from the synced magnet target.
+FIX 2 drone<->target collisions ignored on the client while the magnet is active
+(SyncDroneIgnores; our drone copy is the host's, a ping behind the instant held target).
+FIX 3 forceTargets join the exemption EVEN WHILE HELD: torque drone targets, magnet orb
+targets (forces/velocity writes, host-only) and SemiAffect targets (SemiAffectTrackPatch on
+Setup/SetupSingleplayer; drift forces, torque, bounce, forced grab release - host-only).
+Indestructible/battery/heal drones change no physics on the target: nothing needed.
