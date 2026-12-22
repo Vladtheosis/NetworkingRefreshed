@@ -86,7 +86,6 @@ namespace RevivalSync
         {
             public PhysGrabObject pgo;
             public int actor;
-            public bool hostDriven;            // scripted object streamed by an older client: never followed
             public readonly Sample[] buf = new Sample[BufferSize];
             public int count;                  // samples in buf, oldest first
             public float lastHeard;
@@ -540,12 +539,15 @@ namespace RevivalSync
                     PhotonView view = PhotonView.Find(viewId);
                     PhysGrabObject pgo = view != null ? view.GetComponent<PhysGrabObject>() : null;
                     if (pgo == null || pgo.rb == null) return;
-                    // a 1.5.3+ client never streams these; this covers an older one
-                    bool isCart = pgo.GetComponent<PhysGrabCart>() != null;
+                    // 1.9.7: no second opinion on WHAT may be streamed. Every client that speaks
+                    // this event checks HostDrivenReason itself, and that list grows: an older
+                    // host silently refused what a newer client streamed (mines, health packs),
+                    // while the client waited out the whole release for a landing that never came.
                     e = new Entry
                     {
-                        pgo = pgo, actor = ev.Sender, hostDriven = HostDrivenReason(pgo, isCart) != null,
-                        isCart = isCart, det = pgo.GetComponent<PhysGrabObjectImpactDetector>(),
+                        pgo = pgo, actor = ev.Sender,
+                        isCart = pgo.GetComponent<PhysGrabCart>() != null,
+                        det = pgo.GetComponent<PhysGrabObjectImpactDetector>(),
                     };
                     entries[viewId] = e;
                     if (!announcedHost)
@@ -781,7 +783,7 @@ namespace RevivalSync
             bool hadCmd = e.hasCmd;
             Vector3 lastIntended = e.intendedVel;
             e.hasCmd = false;
-            if (e.pgo == null || e.pgo.rb == null || e.hostDriven) return false;
+            if (e.pgo == null || e.pgo.rb == null) return false;
             Rigidbody rb = e.pgo.rb;
 
             // the final pose arrived and the replay has caught up with it (or it is overdue):

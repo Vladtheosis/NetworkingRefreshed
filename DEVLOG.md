@@ -1667,3 +1667,56 @@ threw the release path away. Now only a NEWER sample restarts a hold.
 Noted, not changed: CartAuthorityPatch DOES transpile OverrideTimersTick, so client-side
 Override* calls apply for simulated objects; PhysMirror's direct rb writes still win at physics
 time (the client tick's grabbed/ungrabbed drag reset runs in Update) - works as tested.
+
+## 1.9.7 - second full audit (2026-12-22)
+ENVIRONMENT: the dev PC was reinstalled and its backup missed this folder; the repo was re-cloned
+from GitHub (10296cd = 1.9.6 = the live Thunderstore version, DLL hash identical). Game build
+unchanged (2026-11-23).
+Read this time: every source file, this whole log, the current decompile of PhysGrabObject,
+PhotonTransformView, PhysGrabCart, ImpactDetector, ItemMine, ItemToggle, ItemUpgrade, and REPO
+Fidelity 1.8.2.
+
+1. LASER DOORS, SOLVED. REPO Fidelity's PhysGrabObjectFixPatch is a prefix on PhysGrabObject.
+   Update that returns false when `!grabbed && rb.IsSleeping()`. That method is what deletes a dead
+   object. A shut door sleeps, so it hung until bumped. Explains every log: "marked dead: True,
+   grab entries: 0", random 5-35s delays, "touched in a certain way it disappears". THE CLUE WAS
+   ALREADY IN THIS FILE (1.3.1: "skips PhysGrabObject.Update for sleeping un-grabbed objects ...
+   possible edge effects") - three versions of guessing (1.9.2 stale grabs, 1.9.3 / 1.9.5 watchdog)
+   could have been one grep. RULE: when a game method "does not run", list who patches it first.
+   FIX: DeadObjectDeletePatch, postfix with __runOriginal == false && dead && no grabbers ->
+   DestroyPhysGrabObject. Covers all objects, not just doors. Verified outside the game with the
+   profile's own 0Harmony: deletes exactly once in both patch orders. DeadObjectGrabPrunePatch and
+   DeadHingeDiagPatch removed.
+2. CART CARGO, the missing half. ImpactDetector.FixedUpdate (master only) pulls in-cart objects'
+   velocity to the cart's every tick (Lerp 30*dt, cart > 1 m/s, never upward). Clients never ran it,
+   so in our local basket only walls and friction moved the load. MoveCargoWithCart does the same
+   for riders. This is NOT a sync target (the 1.2.10-1.2.12 failures): no host data involved.
+3. CARGO OF AN EXEMPT CART was stranded: riders stay unsynced while the cart is in use, and
+   CarryCargo only runs from TickShadow, which exempt carts skip. Since 1.8.3 (turret carts) and
+   1.9.2 (shared holds). Now the load joins the exemption (hostCartCargo).
+4. TURRET CART FLAPPING: 13 hand-offs in session 20261201-110749, up to 4/s, because the host's inCart
+   flag flickers. TurretHold 1.5s.
+5. MINES: 1.9.6 scaled rb.velocity right after Throw(), but Throw is AddForce(Impulse), which is not
+   in rb.velocity until the next physics step - the throw itself was never damped. Now applied one
+   step later (mineDampTicks). Same trap makes the "[throw] vel=" log line and the reliable Released
+   sample show the PRE-throw velocity; harmless (the next sample is 40ms later).
+6. PhysMirror restored "what the body had before", which could itself be an override (ValuablePlane
+   sets zero gravity on clients too) -> weightless for good. Restores the game's originals now.
+   Also a view with id 0 was cached as "door" forever.
+7. HOST SECOND-GUESSED THE CLIENT: the host dropped streams its own (older) HostDrivenReason list
+   called host-driven, e.g. mines from a 1.9.6 client on a 1.9.5 host, while the client waited up to
+   4.7s for a landing. Protocol did not change between them. The sender decides now.
+8. F8 teleported objects in the release tail onto the host's trailing copy (the last session shows
+   11 presses during crystal throws) and could teleport onto the parking spot at y=3000.
+9. UPGRADES: simulated in the shop only (toggle disabled there). Levels unchanged.
+10. Log archive copy moved off the main thread. Drone/orb rescans batched (gadgetsDirty).
+CORRECTION to 1.9.4: "client Override* calls never did anything" was wrong - OverrideTimersTick has
+been transpiled for simulated objects since 1.2.9. What clients lacked was the CALLS (master-gated).
+Comments fixed; the mechanism (mirroring the host's values) is right either way.
+NOT PLAYED. CHECK NEXT: loot in a fast cart (alone, shared, with a cannon), thrown mines in a level,
+upgrades in the shop, a lasered door with REPO Fidelity on the host. Expect the new log line "rides in a
+cart the host is running", and few "carries a cart cannon" lines.
+IDEAS, in the order I would build them: instant inventory; pushing loose loot with a held item
+(contact authority); client-side feel of trap valuables; F10-style status panel; instant tumble.
+NetworkSync 0.4.4 has versions of all five (ideas only, no license) but requires the same version on
+every PC including the host - working with any host is our edge, keep it.

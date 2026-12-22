@@ -81,7 +81,8 @@ like vanilla; only the physics feel is local.
   automatically (it makes your copy of a held cart run ahead of the host's). NetworkingRefreshed
   already gives you instant carts.
 - **REPO Fidelity — supported.** NetworkingRefreshed removes one REPO Fidelity performance shortcut
-  that would otherwise disable Instant Cart Handle; the rest of REPO Fidelity is untouched.
+  that would otherwise disable Instant Cart Handle, and works around another that left destroyed
+  doors and loot standing until something bumped them. The rest of REPO Fidelity is untouched.
 - **Self_Hosted_Photon — supported.** On game v0.5.0 its region page crashes (a removed
   Steam login call); NetworkingRefreshed patches in the new call so hosting on your own Photon
   server works. PhotonV4ServerVoiceFix needs nothing from NetworkingRefreshed.
@@ -91,7 +92,8 @@ like vanilla; only the physics feel is local.
 
 ## Known issues
 
-- **Doors may occasionally disappear**, and I have no idea why yet — it's being worked on.
+- **Doors can still break.** That is the game: a hard hit snaps the hinges, and the next hard hit
+  destroys the door. If one vanishes without being hit, please report it with a log.
 
 Everyone can (and should) install it. While you host, the only thing it does is Host
 Assist for your friends who have it; everything else activates when you are a client.

@@ -49,17 +49,16 @@ namespace RevivalSync
             public string hostDrivenWhy;    // (the script that makes it so, for the log)
             public bool droneExempt;        // magnet drone drives this object: vanilla sync until released
             // 1.9.4 PhysMirror: the host's running physics overrides (PhysMirror.F* bits) and
-            // what our rigidbody had before we applied them
+            // which of them our rigidbody currently carries
             public byte hpF;
             public float hpMass, hpDrag, hpAng;
             public byte hpApplied;
-            public float origMass, origDrag, origAng;
-            public bool origGravity;
             public float farTimer;          // shadowed object stuck far from host: convergence backstop
             public ItemDrone droneSelf;     // this object IS a drone: host-owned only while flying
             public ItemToggle droneToggle;  // (toggled on = deployed = it moves itself)
             public ItemMine mine;           // 1.9.6: switched on and out of our hand, the host runs it
             public ItemToggle itemToggle;
+            public int mineDampTicks;       // 1.9.7: physics ticks until a released mine is slowed (LocalThrow)
             public float desyncTimer;       // how long we've been far from the host's copy while holding
             public float debugTimer;        // rate limit for verbose diagnostics
             public int ridingTick;          // == current tick when sitting inside a locally-held cart
@@ -129,6 +128,8 @@ namespace RevivalSync
         private static AccessTools.FieldRef<PhysGrabObject, bool> pgoIsMaster;
         private static AccessTools.FieldRef<PhysGrabObject, bool> pgoIsActive;
         internal static AccessTools.FieldRef<PhysGrabObject, bool> pgoHeldByLocal;
+        private static AccessTools.FieldRef<PhysGrabObject, float> pgoDragOriginal;
+        private static AccessTools.FieldRef<PhysGrabObject, float> pgoAngDragOriginal;
         internal static AccessTools.FieldRef<ItemToggle, int> togglePlayerId;
         private static AccessTools.FieldRef<PhysGrabber, PhysGrabObject> grabberObject;
         private static AccessTools.FieldRef<PhysGrabCart, List<PhysGrabObject>> cartItems;
@@ -167,6 +168,8 @@ namespace RevivalSync
                 pgoIsMaster = AccessTools.FieldRefAccess<PhysGrabObject, bool>("isMaster");
                 pgoIsActive = AccessTools.FieldRefAccess<PhysGrabObject, bool>("isActive");
                 pgoHeldByLocal = AccessTools.FieldRefAccess<PhysGrabObject, bool>("heldByLocalPlayer");
+                pgoDragOriginal = AccessTools.FieldRefAccess<PhysGrabObject, float>("dragOriginal");
+                pgoAngDragOriginal = AccessTools.FieldRefAccess<PhysGrabObject, float>("angularDragOriginal");
                 togglePlayerId = AccessTools.FieldRefAccess<ItemToggle, int>("playerTogglePhotonID");
                 grabberObject = AccessTools.FieldRefAccess<PhysGrabber, PhysGrabObject>("grabbedPhysGrabObject");
                 cartItems = AccessTools.FieldRefAccess<PhysGrabCart, List<PhysGrabObject>>("itemsInCart");
@@ -309,7 +312,10 @@ namespace RevivalSync
             // at it — exactly what passing one over looks like) the modded client wins the
             // race and takes the upgrade. Nothing about holding an orb needs instant
             // physics, so we stay out of it entirely and let vanilla decide.
-            if (o.GetComponentInParent<ItemUpgrade>() != null) return false;
+            // 1.9.7: except IN THE SHOP. There ItemUpgrade.Start switches the toggle off on every
+            // machine, so nobody can use an orb and there is nothing to win by holding it first —
+            // and the shop is where they get thrown around ("glitchy when thrown", 1.9.5 test).
+            if (o.GetComponentInParent<ItemUpgrade>() != null && !SemiFunc.RunIsShop()) return false;
             // Weapons are host-driven (1.5.4). Up to 1.5.3 we simulated them and computed the
             // hold orientation ourselves from their tuning fields, which matched the game of
             // mid-2026. The Nov 2026 build moved their handling into master-only code we do
@@ -489,10 +495,9 @@ namespace RevivalSync
                 {
                     st.droneToggle = pgo.GetComponentInChildren<ItemToggle>(true);
                     // 1.9.6 audit: known at once, not at the next 5s sweep
-                    EnsureDroneAccessors();
-                    cachedDrones = UnityEngine.Object.FindObjectsByType<ItemDrone>(FindObjectsSortMode.None);
+                    gadgetsDirty = true;
                 }
-                if (pgo.GetComponentInChildren<ItemOrb>(true) != null) RefreshOrbs();
+                if (pgo.GetComponentInChildren<ItemOrb>(true) != null) gadgetsDirty = true;
             }
             if (!st.isHinge)
             {
@@ -547,6 +552,7 @@ namespace RevivalSync
             }
 
             st.localGrab = true;
+            st.mineDampTicks = 0;
             st.postThrowTimer = 0f;
             st.desyncTimer = 0f;
             TrajEnd(st, "grabbed again"); // logs a flight that was still being tracked
@@ -662,9 +668,12 @@ namespace RevivalSync
             try
             {
                 pgoThrow.Invoke(pgo, new object[] { player });
-                // 1.9.6: ItemMine.Update (host) cuts a released mine's speed to 15% outside the
-                // shop - our copy used to fly the full throw while the host's dropped short
-                if (st.mine != null && !SemiFunc.RunIsShop()) st.rb.velocity *= 0.15f;
+                // ItemMine.Update (host) cuts a released mine's speed to 15% outside the shop - our
+                // copy used to fly the full throw while the host's dropped short. 1.9.7: AFTER the
+                // next physics step. Throw() is an impulse, which only reaches the velocity in that
+                // step; 1.9.6 scaled the velocity right here, slowed the hand's motion and let the
+                // whole throw through.
+                if (st.mine != null && !SemiFunc.RunIsShop()) st.mineDampTicks = 2;
                 if (Plugin.VerboseLogging.Value)
                 {
                     Plugin.Log.LogInfo($"[throw] {pgo.name} vel={st.rb.velocity.magnitude:F1}");
@@ -734,6 +743,18 @@ namespace RevivalSync
         private static AccessTools.FieldRef<ItemDrone, PhysGrabObject> droneMagnetTarget;
         private static bool droneAccessorsTried;
         internal static ItemDrone[] cachedDrones;
+        private static bool gadgetsDirty; // a drone or orb just appeared: rescan once, on the next tick
+
+        /// <summary>Drones, orbs and cart turrets in the level: every 5s, and right after one spawns.</summary>
+        internal static void RefreshGadgets()
+        {
+            gadgetsDirty = false;
+            EnsureDroneAccessors();
+            cachedDrones = UnityEngine.Object.FindObjectsByType<ItemDrone>(FindObjectsSortMode.None);
+            RefreshOrbs();
+            RefreshTurrets();
+        }
+
         private static readonly Dictionary<PhysGrabObject, ItemDrone> droneTargetMap =
             new Dictionary<PhysGrabObject, ItemDrone>();
 
@@ -828,6 +849,12 @@ namespace RevivalSync
         private static AccessTools.FieldRef<PhysGrabObjectImpactDetector, bool> detInCart;
         private static bool turretAccessorTried;
         private static readonly HashSet<PhysGrabCart> turretCarts = new HashSet<PhysGrabCart>();
+        // 1.9.7: the host's "in a cart" flag flickers while a turret settles or gets bumped (13
+        // hand-offs in one session, up to four a second), and every flip threw the cart between
+        // instant and normal sync. Once seen in a cart, it counts as in it for this long.
+        private const float TurretHold = 1.5f;
+        private static readonly Dictionary<PhysGrabCart, float> turretUntil = new Dictionary<PhysGrabCart, float>();
+        private static readonly List<PhysGrabCart> turretExpired = new List<PhysGrabCart>();
 
         internal static void RefreshTurrets()
         {
@@ -853,7 +880,7 @@ namespace RevivalSync
         private static void RebuildTurretCarts()
         {
             turretCarts.Clear();
-            if (detInCart == null || cachedTurrets == null || cachedTurrets.Length == 0) return;
+            if (detInCart == null || cachedTurrets == null) return;
             foreach (PhysGrabObject t in cachedTurrets)
             {
                 if (t == null) continue;
@@ -869,8 +896,16 @@ namespace RevivalSync
                     float d = Vector3.Distance(s.rb.position, t.transform.position);
                     if (d < bestDist) { bestDist = d; best = s.cart; }
                 }
-                if (best != null) turretCarts.Add(best);
+                if (best != null) turretUntil[best] = Time.time + TurretHold;
             }
+            if (turretUntil.Count == 0) return;
+            turretExpired.Clear();
+            foreach (KeyValuePair<PhysGrabCart, float> kv in turretUntil)
+            {
+                if (kv.Key == null || Time.time > kv.Value) turretExpired.Add(kv.Key);
+                else turretCarts.Add(kv.Key);
+            }
+            foreach (PhysGrabCart c in turretExpired) turretUntil.Remove(c);
         }
 
         private static void RebuildDroneTargets()
@@ -998,7 +1033,9 @@ namespace RevivalSync
 
             if (states.Count == 0) return;
             tickCounter++;
+            if (gadgetsDirty && clientInLobby) RefreshGadgets();
             RebuildDroneTargets();
+            hostCartCargo.Clear();
 
             tickBuffer.Clear();
             tickBuffer.AddRange(states.Values);
@@ -1009,6 +1046,16 @@ namespace RevivalSync
             foreach (SimState st in tickBuffer)
             {
                 if (st.cart == null || st.pgo == null || st.rb == null) continue;
+                // 1.9.7: the host runs this cart (shared hold, cannon/laser aboard), so our basket
+                // is moved by the game's own sync — and nothing carries the load along (CarryCargo
+                // belongs to TickShadow). Left in local physics the loot was dragged through the
+                // walls or left behind. It goes with its cart, parked or moving.
+                if (st.droneExempt)
+                {
+                    List<PhysGrabObject> load = cartItems(st.cart);
+                    if (load != null) foreach (PhysGrabObject item in load) if (item != null && item != st.pgo) hostCartCargo.Add(item);
+                    continue;
+                }
                 // NetworkingReworked's cargo rule (broader than ours was): cargo rides in
                 // pure local physics whenever the cart is in use by ANYONE or still
                 // rolling — blending cargo toward 10Hz host positions inside a smoothly
@@ -1034,10 +1081,9 @@ namespace RevivalSync
                 if (items == null) continue;
                 for (int i = 0; i < items.Count; i++)
                 {
-                    if (items[i] != null && states.TryGetValue(items[i], out SimState rider))
-                    {
-                        rider.ridingTick = tickCounter;
-                    }
+                    if (items[i] == null || !states.TryGetValue(items[i], out SimState rider)) continue;
+                    rider.ridingTick = tickCounter;
+                    MoveCargoWithCart(st, rider);
                 }
             }
 
@@ -1114,6 +1160,8 @@ namespace RevivalSync
                 // host-only code - out of our hand it is the host's
                 bool mineLive = st.mine != null && !st.localGrab && st.itemToggle != null && st.itemToggle.toggleState;
                 droneOnly |= mineLive;
+                bool rideAlong = !st.localGrab && st.cart == null && hostCartCargo.Count > 0 && hostCartCargo.Contains(st.pgo);
+                droneOnly |= rideAlong;
                 if (droneOnly != st.droneExempt)
                 {
                     st.droneExempt = droneOnly;
@@ -1145,6 +1193,8 @@ namespace RevivalSync
                                 ? $"[drone] {st.pgo.name}: another player is carrying it — showing the host's copy until they let go"
                             : mineLive
                                 ? $"[drone] {st.pgo.name}: a switched-on mine — the host runs it"
+                            : rideAlong
+                                ? $"[drone] {st.pgo.name}: rides in a cart the host is running — synced together with it"
                             : turretRide
                                 ? $"[drone] {st.pgo.name}: carries a cart cannon/laser — normal sync until it is taken out"
                                 : forceTargets.Contains(st.pgo)
@@ -1177,6 +1227,35 @@ namespace RevivalSync
             }
         }
 
+        // loot in a cart the host is running right now (rebuilt every tick)
+        private static readonly HashSet<PhysGrabObject> hostCartCargo = new HashSet<PhysGrabObject>();
+
+        /// <summary>
+        /// 1.9.7: the game keeps loot still in a moving cart by pulling its velocity to the cart's
+        /// every tick — but only on the host (PhysGrabObjectImpactDetector.FixedUpdate returns on
+        /// clients before it). Our local basket had nothing but its walls to move the load with, so
+        /// loot slid to the back, piled up and climbed out. Same rule and numbers as the game: cart
+        /// faster than 1 m/s, nobody holding the item, never lift it. The cart's item list is up to
+        /// half a second old, so loot that just fell out is told apart by its distance.
+        /// </summary>
+        private static void MoveCargoWithCart(SimState cart, SimState rider)
+        {
+            if (rider.localGrab || rider.droneExempt || rider.cart != null || rider.rb == null || rider.rb.isKinematic) return;
+            if (rider.pgo.playerGrabbing.Count > 0 || !pgoIsActive(rider.pgo)) return;
+            Vector3 cartVel = cart.rb.velocity;
+            if (cartVel.sqrMagnitude <= 1f) return;
+            Transform basket = cartInCart(cart.cart);
+            if (basket == null) return;
+            Vector3 off = rider.rb.worldCenterOfMass - basket.position;
+            Vector3 size = basket.lossyScale;
+            float reach = 0.6f * Mathf.Max(size.x, size.y, size.z);
+            if (off.y < -1f || off.y > 2f || off.x * off.x + off.z * off.z > reach * reach) return;
+            Vector3 v = rider.rb.velocity;
+            Vector3 to = Vector3.Lerp(v, cartVel, 30f * Time.fixedDeltaTime);
+            if (to.y > v.y) to.y = v.y;
+            rider.rb.velocity = to;
+        }
+
         /// <summary>Forget everything that describes a moment in progress — throw grace, snap
         /// guards, the tracked flight, the Host Assist tail — when an object changes hands
         /// between our simulation and vanilla sync.</summary>
@@ -1193,6 +1272,7 @@ namespace RevivalSync
             st.farTimer = 0f;
             st.wasRiding = false;
             st.hostTeleport = false;
+            st.mineDampTicks = 0;
         }
 
         /// <summary>Local player is holding this object: full local authority, but keep both
@@ -1225,9 +1305,7 @@ namespace RevivalSync
                 DriveHeldCart(st, grabber);
             }
 
-            // (a feather drone helping carry it: the weight comes from PhysMirror since 1.9.4 -
-            // the OverrideMass calls that used to be here never did anything on a client, which
-            // is why the Arctic Science Station stayed full weight under a feather drone)
+            // (a feather drone helping carry it: the host's real weight comes from PhysMirror)
 
             // NOTE: hostKinematic is deliberately ignored while held — the game force-flags
             // grabbed/hinged objects "kinematic" for clients (KinematicClientForce), which
@@ -1381,6 +1459,8 @@ namespace RevivalSync
         /// For a cart, every correction is carried through to its cargo (see CarryCargo).</summary>
         private static void TickShadow(SimState st)
         {
+            // a mine we let go of: the throw's impulse is in the velocity now (see LocalThrow)
+            if (st.mineDampTicks > 0 && --st.mineDampTicks == 0 && !st.rb.isKinematic) st.rb.velocity *= 0.15f;
             if (st.cart == null)
             {
                 TickShadowInner(st);
@@ -1564,9 +1644,12 @@ namespace RevivalSync
             }
         }
 
-        /// <summary>Write the wanted override fields to our rigidbody, remember what each field
-        /// was before, and put it back when that override ends. Doors are left alone (their
-        /// local joint and hinge logic own them).</summary>
+        /// <summary>Write the wanted override fields to our rigidbody, and put the object's own
+        /// values back when an override ends. Doors are left alone (their local joint and hinge
+        /// logic own them). 1.9.7: "its own values" are the game's originals (what ResetMass and
+        /// OverrideTimersTick restore), not whatever the body had when the override arrived — a
+        /// toy plane already flying weightless on our side was remembered as weightless, and
+        /// stayed that way for good once the host's override ended.</summary>
         private static void ApplyHostParams(SimState st)
         {
             Rigidbody rb = st.rb;
@@ -1578,42 +1661,16 @@ namespace RevivalSync
             byte want = st.isHinge || st.cart != null ? (byte)0 : st.hpF;
             if (st.weapon) want &= unchecked((byte)~PhysMirror.FAngDrag);
             if (want == 0 && st.hpApplied == 0) return;
-            if ((want & PhysMirror.FMass) != 0)
-            {
-                if ((st.hpApplied & PhysMirror.FMass) == 0) { st.origMass = rb.mass; st.hpApplied |= PhysMirror.FMass; }
-                rb.mass = st.hpMass;
-            }
-            else if ((st.hpApplied & PhysMirror.FMass) != 0)
-            {
-                rb.mass = st.origMass; st.hpApplied &= unchecked((byte)~PhysMirror.FMass);
-            }
-            if ((want & PhysMirror.FDrag) != 0)
-            {
-                if ((st.hpApplied & PhysMirror.FDrag) == 0) { st.origDrag = rb.linearDamping; st.hpApplied |= PhysMirror.FDrag; }
-                rb.linearDamping = st.hpDrag;
-            }
-            else if ((st.hpApplied & PhysMirror.FDrag) != 0)
-            {
-                rb.linearDamping = st.origDrag; st.hpApplied &= unchecked((byte)~PhysMirror.FDrag);
-            }
-            if ((want & PhysMirror.FAngDrag) != 0)
-            {
-                if ((st.hpApplied & PhysMirror.FAngDrag) == 0) { st.origAng = rb.angularDamping; st.hpApplied |= PhysMirror.FAngDrag; }
-                rb.angularDamping = st.hpAng;
-            }
-            else if ((st.hpApplied & PhysMirror.FAngDrag) != 0)
-            {
-                rb.angularDamping = st.origAng; st.hpApplied &= unchecked((byte)~PhysMirror.FAngDrag);
-            }
-            if ((want & PhysMirror.FNoGravity) != 0)
-            {
-                if ((st.hpApplied & PhysMirror.FNoGravity) == 0) { st.origGravity = rb.useGravity; st.hpApplied |= PhysMirror.FNoGravity; }
-                rb.useGravity = false;
-            }
-            else if ((st.hpApplied & PhysMirror.FNoGravity) != 0)
-            {
-                rb.useGravity = st.origGravity; st.hpApplied &= unchecked((byte)~PhysMirror.FNoGravity);
-            }
+            int ended = st.hpApplied & ~want;
+            if ((want & PhysMirror.FMass) != 0) rb.mass = st.hpMass;
+            else if ((ended & PhysMirror.FMass) != 0 && st.pgo.massOriginal > 0f) rb.mass = st.pgo.massOriginal;
+            if ((want & PhysMirror.FDrag) != 0) rb.linearDamping = st.hpDrag;
+            else if ((ended & PhysMirror.FDrag) != 0) rb.linearDamping = pgoDragOriginal(st.pgo);
+            if ((want & PhysMirror.FAngDrag) != 0) rb.angularDamping = st.hpAng;
+            else if ((ended & PhysMirror.FAngDrag) != 0) rb.angularDamping = pgoAngDragOriginal(st.pgo);
+            if ((want & PhysMirror.FNoGravity) != 0) rb.useGravity = false;
+            else if ((ended & PhysMirror.FNoGravity) != 0) rb.useGravity = true;
+            st.hpApplied = want;
         }
 
         private static bool HeldByAnotherPlayer(SimState st)
@@ -2045,7 +2102,7 @@ namespace RevivalSync
         private static void Restore(SimState st)
         {
             st.hpF = 0;
-            ApplyHostParams(st);
+            if (st.pgo != null) ApplyHostParams(st);
             SeedPtvFields(st);
             HardRemove(st);
         }
@@ -2151,6 +2208,11 @@ namespace RevivalSync
             {
                 if (!st.hasHostState || st.localGrab || st.droneExempt) continue;
                 if (st.pgo == null || st.rb == null || !pgoIsActive(st.pgo)) continue;
+                // 1.9.7: just thrown and streamed — the host is copying OUR flight, so its copy is
+                // simply behind; teleporting to it yanked the throw back, on every screen
+                if (st.assistTail > 0f || st.awaitHostUntil > 0f) continue;
+                // parked off the map by the game (see DisabledPosition): not a place to go to
+                if ((st.hostPos - DisabledPosition()).sqrMagnitude < 25f) continue;
                 st.rb.position = st.hostPos;
                 st.rb.rotation = st.hostRot;
                 if (!st.rb.isKinematic)
@@ -2240,10 +2302,7 @@ namespace RevivalSync
                     {
                         SimManager.TryRegister(pgo);
                     }
-                    SimManager.EnsureDroneAccessors();
-                    SimManager.cachedDrones = UnityEngine.Object.FindObjectsByType<ItemDrone>(FindObjectsSortMode.None);
-                    SimManager.RefreshOrbs();
-                    SimManager.RefreshTurrets();
+                    SimManager.RefreshGadgets();
                 }
             }
 

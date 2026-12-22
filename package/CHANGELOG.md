@@ -2,6 +2,27 @@
 
 **Source code / report bugs / help develop:** https://github.com/Vladtheosis/NetworkingRefreshed
 
+# 1.9.7 — steadier carts, and the door mystery solved
+
+- **Loot stays put in a moving cart.** The game holds loot still while a cart moves, but only
+  on the host's PC. On yours it was pushed around by the cart's walls, so it slid, piled up
+  and climbed out. Your cart now holds its load the same way the host's does.
+- **Loot no longer gets left behind** when two players push the same cart, or when a cart
+  cannon or laser rides in it: the load now moves together with the cart.
+- **Carts with a cannon or laser stop flickering** between instant and normal movement.
+- **Doors destroyed by the cart laser vanish at once — cause found.** With REPO Fidelity
+  installed, anything destroyed while lying still was never removed until something bumped
+  it. That covers doors, and loot hit by lasers and explosions too. (The host needs this version.)
+- **Upgrades are instant in the shop.** In a level they still use the game's own sync, so an
+  upgrade can never go to the wrong player.
+- Mines you throw now really drop short like the host's; 1.9.6 only got this half right.
+- F8 (resync) no longer yanks back something you have just thrown.
+- Fixed toy planes and similar loot that could stay weightless after a drone or orb let go.
+- Mixed versions work better: a newer client is no longer held back by an older item list on
+  the host.
+- Removed a tiny hitch once a minute for players with very large log files.
+- Everyone should update, the host included.
+
 # 1.9.6 — drones, orbs and effects work on what you hold; shop items; shared holds; laser doors
 
 - **Drones, orbs and item effects now work on loot you are holding.** The game only applies

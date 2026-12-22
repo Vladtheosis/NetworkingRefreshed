@@ -15,7 +15,7 @@ namespace RevivalSync
     {
         public const string PluginGuid = "com.Revival.revivalsync";
         public const string PluginName = "NetworkingRefreshed";
-        public const string PluginVersion = "1.9.6";
+        public const string PluginVersion = "1.9.7";
 
         internal static ManualLogSource Log;
 
@@ -306,8 +306,7 @@ namespace RevivalSync
                 typeof(Patches.UpgradeCreditLogPatch),
                 typeof(Patches.DestroyLogPatch),
                 typeof(Patches.HostAssistImpactPatch),
-                typeof(Patches.DeadObjectGrabPrunePatch),
-                typeof(Patches.DeadHingeDiagPatch),
+                typeof(Patches.DeadObjectDeletePatch),
                 typeof(Patches.SemiAffectTrackPatch),
                 typeof(Patches.DroneCarryPatch),
             };
@@ -403,16 +402,30 @@ namespace RevivalSync
         /// <summary>
         /// BepInEx overwrites LogOutput.log on every launch, which has already destroyed
         /// bug-session evidence once. Keep a copy of each session's log in
-        /// BepInEx/RevivalSync-logs (newest 10 sessions), refreshed every minute so even
-        /// a crash or hard kill preserves most of it.
+        /// BepInEx/NetworkingRefreshed-logs (newest 10 sessions), refreshed every minute so even
+        /// a crash or hard kill preserves most of it. The copy runs off the main thread (1.9.7):
+        /// another mod spamming errors can grow the log to many MB, and copying that in the
+        /// middle of a frame was a hitch once a minute.
         /// </summary>
         internal static void ArchiveSessionLog(bool force = false)
         {
+            if (force)
+            {
+                CopySessionLog();
+                return;
+            }
+            if (Time.unscaledTime < nextLogArchive) return;
+            nextLogArchive = Time.unscaledTime + 60f;
+            System.Threading.ThreadPool.QueueUserWorkItem(_ => CopySessionLog());
+        }
+
+        private static readonly object logCopyLock = new object();
+
+        private static void CopySessionLog()
+        {
+            if (!System.Threading.Monitor.TryEnter(logCopyLock)) return; // the last copy is still running
             try
             {
-                if (!force && Time.unscaledTime < nextLogArchive) return;
-                nextLogArchive = Time.unscaledTime + 60f;
-
                 string src = Path.Combine(Paths.BepInExRootPath, "LogOutput.log");
                 if (!File.Exists(src)) return;
 
@@ -430,6 +443,10 @@ namespace RevivalSync
             catch
             {
                 // archiving must never break the game or shutdown
+            }
+            finally
+            {
+                System.Threading.Monitor.Exit(logCopyLock);
             }
         }
 

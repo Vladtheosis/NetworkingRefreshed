@@ -12,9 +12,9 @@ namespace RevivalSync
     /// 1.9.4: the host's physics OVERRIDES, mirrored onto the client's simulated copies.
     ///
     /// Every timed physics change in R.E.P.O. — PhysGrabObject.OverrideMass / OverrideDrag /
-    /// OverrideAngularDrag / OverrideZeroGravity — is applied to the rigidbody ONLY on the host
-    /// (PhysGrabObject.OverrideTimersTick returns before that part on clients), and almost every
-    /// caller only calls it on the host anyway. Vanilla never needed more: clients just show
+    /// OverrideAngularDrag / OverrideZeroGravity — is asked for by scripts that run ONLY on the
+    /// host (almost every caller is master-gated; the timers themselves do run here for what we
+    /// simulate, see CartAuthorityPatch). Vanilla never needed more: clients just show
     /// the host's copy. We simulate held and nearby objects ourselves, so our copies silently
     /// kept their normal weight, drag and gravity — the feather drone "doesn't work" on the
     /// Arctic Science Station (still full weight in our hand), and the same was true of the
@@ -145,8 +145,10 @@ namespace RevivalSync
             if (viewIds.TryGetValue(pgo, out int id)) return id;
             if (viewIds.Count > 2048) viewIds.Clear();
             PhotonView v = pgo.GetComponent<PhotonView>();
-            id = v != null && pgo.GetComponent<PhysGrabHinge>() == null ? v.ViewID : 0;
-            viewIds[pgo] = id;
+            bool hinge = pgo.GetComponent<PhysGrabHinge>() != null;
+            id = v != null && !hinge ? v.ViewID : 0;
+            // a view that has no id YET is asked again; only doors are 0 for good
+            if (id != 0 || hinge) viewIds[pgo] = id;
             return id;
         }
 

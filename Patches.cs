@@ -477,135 +477,38 @@ namespace RevivalSync.Patches
     }
 
     /// <summary>
-    /// Host (1.9.2): a dead object is only deleted once nobody grabs it —
-    /// PhysGrabObject.Update: <c>dead &amp;&amp; playerGrabbing.Count == 0</c> — but the game prunes
-    /// finished grabs from that list only while the object counts as grabbed. A stale entry
-    /// therefore kept a dead object alive indefinitely: a door the cart laser destroyed (its
-    /// HurtCollider calls DestroyHinge) hung in place until someone grabbed it, which re-ran
-    /// the pruning, and vanished on release ("touched in a certain way it disappears").
-    /// Same pruning the game does, applied to dead objects regardless of the grabbed flag.
+    /// Host: a destroyed ("dead") object is deleted by PhysGrabObject.Update once nobody grabs
+    /// it. REPO Fidelity's PhysGrabObjectFixPatch skips that whole method for every object that
+    /// is asleep and not held — and a shut door is asleep. So a door killed by the cart laser hung
+    /// there until something bumped it awake ("it's just there and if touched in a certain way it
+    /// disappears"): 5 to 35 seconds in the 1.8.3 - 1.9.4 logs, always "marked dead, no grabs".
+    /// Any other loot destroyed in its sleep (explosions, lasers) hangs the same way.
+    /// When another mod skipped the method, do that one step ourselves. Found 2026-12-22; it
+    /// replaces the stale-grab pruning of 1.9.2 and the door watchdog of 1.9.3 - 1.9.6, which
+    /// were built on wrong guesses about the cause.
     /// </summary>
     [HarmonyPatch(typeof(PhysGrabObject), "Update")]
-    internal static class DeadObjectGrabPrunePatch
+    internal static class DeadObjectDeletePatch
     {
         private static AccessTools.FieldRef<PhysGrabObject, bool> pgoDead;
-        private static AccessTools.FieldRef<PhysGrabber, bool> grabberGrabbed;
-        private static AccessTools.FieldRef<PhysGrabber, PhysGrabObject> grabberObject;
-        private static bool tried, ok;
 
-        private static void Prefix(PhysGrabObject __instance)
+        private static bool Prepare()
         {
-            if (!PhotonNetwork.IsMasterClient || __instance == null) return;
-            if (!tried)
+            if (pgoDead != null) return true;
+            try { pgoDead = AccessTools.FieldRefAccess<PhysGrabObject, bool>("dead"); }
+            catch (Exception e)
             {
-                tried = true;
-                try
-                {
-                    pgoDead = AccessTools.FieldRefAccess<PhysGrabObject, bool>("dead");
-                    grabberGrabbed = AccessTools.FieldRefAccess<PhysGrabber, bool>("grabbed");
-                    grabberObject = AccessTools.FieldRefAccess<PhysGrabber, PhysGrabObject>("grabbedPhysGrabObject");
-                    ok = true;
-                }
-                catch (Exception e) { Plugin.Log.LogWarning($"Dead-object grab pruning disabled (game internals changed): {e.Message}"); }
+                Plugin.Log.LogWarning($"DeadObjectDeletePatch: skipped (game internals changed): {e.Message}");
+                return false;
             }
-            if (!ok || !pgoDead(__instance)) return;
-            List<PhysGrabber> grabbing = __instance.playerGrabbing;
-            if (grabbing == null || grabbing.Count == 0) return;
-            int removed = 0;
-            string who = "";
-            for (int i = grabbing.Count - 1; i >= 0; i--)
-            {
-                PhysGrabber g = grabbing[i];
-                // a real grab: the grabber exists, is grabbing, and is grabbing THIS object
-                if (g != null && grabberGrabbed(g) && grabberObject(g) == __instance) continue;
-                who += (who.Length > 0 ? ", " : "") + (g == null ? "a missing grabber"
-                    : $"actor {(g.photonView != null ? g.photonView.OwnerActorNr : 0)} (grabbing: {grabberGrabbed(g)}, holds: {(grabberObject(g) != null ? grabberObject(g).name : "nothing")})");
-                grabbing.RemoveAt(i);
-                removed++;
-            }
-            if (removed > 0)
-            {
-                Plugin.Log.LogInfo($"[gone] {__instance.name} is dead but was held up by {removed} stale grab entr{(removed == 1 ? "y" : "ies")} ({who}) — cleared so the game can delete it");
-            }
+            return true;
         }
-    }
 
-    /// <summary>
-    /// Diagnostics (1.9.2), host: a door told to die (PhysGrabHinge.dead, e.g. cart laser)
-    /// should become a dead object 0.1s later via ImpactDetector.DestroyObject. If it is
-    /// still not dead a second later, DestroyObject refused it (destroyDisable on the
-    /// prefab) — log that once per door, so the laser-door report can tell the two causes
-    /// apart (this one vs the stale grab entries DeadObjectGrabPrunePatch clears).
-    /// </summary>
-    [HarmonyPatch(typeof(PhysGrabHinge), "Update")]
-    internal static class DeadHingeDiagPatch
-    {
-        private static AccessTools.FieldRef<PhysGrabHinge, bool> hingeDead;
-        private static AccessTools.FieldRef<PhysGrabObject, bool> pgoDead;
-        private static bool tried, ok;
-        private static readonly Dictionary<PhysGrabHinge, float> since = new Dictionary<PhysGrabHinge, float>();
-        private static readonly HashSet<PhysGrabHinge> reported = new HashSet<PhysGrabHinge>();
-
-        private static AccessTools.FieldRef<PhysGrabber, bool> grabberGrabbed;
-        private static AccessTools.FieldRef<PhysGrabber, PhysGrabObject> grabberObject;
-
-        // 1.9.3: a watchdog, not just a diagnostic. 1.9.2 still hung lasered doors for 6s and
-        // 13s and logged nothing — the diagnostic was gated on Verbose Logging, which is off
-        // by default and so off on most hosts. Now: always log what held the door up, then
-        // finish the job the game started (the hinge WAS told to die — DestroyHinge — so
-        // removing it is the game's own intent, just not happening).
-        private static void Postfix(PhysGrabHinge __instance)
+        private static void Postfix(PhysGrabObject __instance, bool __runOriginal)
         {
-            if (!PhotonNetwork.IsMasterClient || __instance == null) return;
-            if (!tried)
-            {
-                tried = true;
-                try
-                {
-                    hingeDead = AccessTools.FieldRefAccess<PhysGrabHinge, bool>("dead");
-                    pgoDead = AccessTools.FieldRefAccess<PhysGrabObject, bool>("dead");
-                    grabberGrabbed = AccessTools.FieldRefAccess<PhysGrabber, bool>("grabbed");
-                    grabberObject = AccessTools.FieldRefAccess<PhysGrabber, PhysGrabObject>("grabbedPhysGrabObject");
-                    ok = true;
-                }
-                catch (Exception e) { ok = false; Plugin.Log.LogWarning($"Dead-door watchdog disabled (game internals changed): {e.Message}"); }
-            }
-            if (!ok || !hingeDead(__instance) || reported.Contains(__instance)) return;
-            if (!since.TryGetValue(__instance, out float t0))
-            {
-                if (since.Count > 64) since.Clear(); // keys of deleted doors
-                since[__instance] = Time.time;
-                return;
-            }
-            // the game's own path takes 0.1s (deadTimer) plus a holder's release RPC (~ping)
-            if (Time.time - t0 < 0.75f) return;
-            reported.Add(__instance);
-            PhysGrabObject pgo = __instance.GetComponent<PhysGrabObject>();
-            if (pgo == null) return;
-            var det = __instance.GetComponent<PhysGrabObjectImpactDetector>();
-            bool wasDead = pgoDead(pgo);
-            List<PhysGrabber> grabbing = pgo.playerGrabbing;
-            string who = "";
-            if (grabbing != null)
-            {
-                for (int i = 0; i < grabbing.Count; i++)
-                {
-                    PhysGrabber g = grabbing[i];
-                    who += (who.Length > 0 ? ", " : "") + (g == null ? "a missing grabber"
-                        : $"actor {(g.photonView != null ? g.photonView.OwnerActorNr : 0)} (grabbing: {grabberGrabbed(g)}, holds: {(grabberObject(g) != null ? grabberObject(g).name : "nothing")})");
-                }
-            }
-            Plugin.Log.LogInfo($"[gone] {__instance.name}: told to be destroyed {Time.time - t0:F1}s ago but still here — " +
-                $"marked dead: {wasDead}, destroyDisable: {(det != null ? det.destroyDisable.ToString() : "no detector")}, " +
-                $"grab entries: {(grabbing != null ? grabbing.Count : 0)}{(who.Length > 0 ? " (" + who + ")" : "")} — removing it now");
-            // a real holder's own game releases a dead object by itself (PhysGrabber checks
-            // grabbedPhysGrabObject.dead) and copes with it vanishing, so the list can go
-            if (grabbing != null) grabbing.Clear();
-            if (!wasDead && det != null) det.DestroyObject(true, true);
-            // 1.9.5: and delete it outright. The 1.9.4 host log: "marked dead: True, grab entries:
-            // 0" — PhysGrabObject.Update still did not delete it for 29s, so waiting for the
-            // game's own delete step is not enough (cause unknown).
-            pgo.DestroyPhysGrabObject();
+            if (__runOriginal || !pgoDead(__instance)) return;
+            if (__instance.playerGrabbing.Count > 0 || !SemiFunc.IsMasterClientOrSingleplayer()) return;
+            __instance.DestroyPhysGrabObject();
         }
     }
 

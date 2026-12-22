@@ -25,7 +25,7 @@ not on the exemption list in `SimManager.CanSimulate`.
 | `ItemGun`, `ItemMelee` | 1.5.4 | aim (`AimTargetUpdate`), turn-with-swing (`TurnWeapon`), scroll swing, release torque, recoil are all master-only since the Nov 2026 build. **1.6.0:** simulated again when `Instant Weapons` is on, with those game methods running locally for the held weapon (`WeaponAuthorityPatch`) |
 | `EnemyBombThrowerHead` (Cleanup Crew's bomb head) | 1.6.0 | its own networked object, not under the enemy; hops, is thrown and parked off-map by host-only code |
 | `ItemRubberDuck` | early | self-propelled |
-| `ItemUpgrade` | 1.2.17 | client-side attribution race — latency advantage stole upgrades |
+| `ItemUpgrade` (in a level) | 1.2.17 | client-side attribution race — latency advantage stole upgrades. **1.9.7:** simulated in the shop, where `ItemUpgrade.Start` disables the toggle and nobody can use one |
 | `ItemCartCannonMain` (cart cannon + laser) | 1.2.21 | upright/aim pose is master-only |
 
 ## 3. Never touched at all
